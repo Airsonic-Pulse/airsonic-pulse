@@ -115,43 +115,21 @@ The WAR file is written to `airsonic-main/target/airsonic.war`. Leave out `-Dski
 
 ### Build-time guard: ImmutableListMutation
 
-The `airsonic-main` compile runs a custom [error-prone](https://errorprone.info) check,
-`ImmutableListMutation` (module `airsonic-build-checks`), that fails the build when code
-mutates a List known to be unmodifiable. Mutation means the instance methods (`add`, `addAll`,
-`remove`, `removeAll`, `removeIf`, `retainAll`, `clear`, `set`, `sort`, `replaceAll`) and the
-static `java.util.Collections` helpers that change their first argument (`sort`, `shuffle`,
-`reverse`, `swap`, `rotate`, `fill`, `replaceAll`, `copy`, `addAll`). Known to be unmodifiable
-means the result of `Stream.toList()`, `List.of/copyOf`,
-`Collectors.toUnmodifiableList()`, `Collections.unmodifiableList/unmodifiableCollection`, Spring
-Data's `Page/Slice.getContent()`, `Arrays.asList` (size changes only), or any method annotated
-`@org.airsonic.player.build.UnmodifiableResult`. Such mutations compile fine but throw
-`UnsupportedOperationException` at runtime (#296, #351); the guard turns them into compile errors
-(#302).
+The `airsonic-main` compile runs a custom [error-prone](https://errorprone.info) check, `ImmutableListMutation` (module `airsonic-build-checks`), that fails the build when code mutates a List known to be unmodifiable. Mutation means the instance methods (`add`, `addAll`, `remove`, `removeAll`, `removeIf`, `retainAll`, `clear`, `set`, `sort`, `replaceAll`) and the static `java.util.Collections` helpers that change their first argument (`sort`, `shuffle`, `reverse`, `swap`, `rotate`, `fill`, `replaceAll`, `copy`, `addAll`). Known to be unmodifiable means the result of `Stream.toList()`, `List.of/copyOf`, `Collectors.toUnmodifiableList()`, `Collections.unmodifiableList/unmodifiableCollection`, Spring Data's `Page/Slice.getContent()`, `Arrays.asList` (size changes only), or any method annotated `@org.airsonic.player.build.UnmodifiableResult`. Such mutations compile fine but throw `UnsupportedOperationException` at runtime (#296, #351); the guard turns them into compile errors (#302).
 
-* When a method returns an unmodifiable List on **every** path, annotate it with
-  `@UnmodifiableResult` so callers are guarded too. Never annotate a method with mixed
-  mutable/immutable return paths.
-* When a caller needs a mutable list, copy first: `new ArrayList<>(producer())`.
-* A false positive can be suppressed with `@SuppressWarnings("ImmutableListMutation")` plus a
-  comment justifying why the mutation is safe, and is worth an issue against the checker.
+* When a method returns an unmodifiable List on **every** path, annotate it with `@UnmodifiableResult` so callers are guarded too. Never annotate a method with mixed   mutable/immutable return paths.
+* When a caller needs a mutable list, copy first: `new ArrayList<>(producer())`. 
+* A false positive can be suppressed with `@SuppressWarnings("ImmutableListMutation")` plus a comment justifying why the mutation is safe, and is worth an issue against the checker.
 
 What the check follows, and where it stops:
 
-* A mutation made directly on a producer call (`List.of(a).add(b)`, `Collections.shuffle(producer())`)
-  is flagged.
+* A mutation made directly on a producer call (`List.of(a).add(b)`, `Collections.shuffle(producer())`) is flagged.
 * A local variable that is never reassigned is judged by its initialiser.
-* A local variable that is reassigned is judged by the last assignment (or the initialiser) that
-  comes before the mutation in source order, so `list = new ArrayList<>(list)` before a mutation
-  clears it and a reassignment after a mutation does not hide it. This applies only where source
-  order decides: when that assignment sits in another branch of an `if`, `switch` or `try`, or
-  when a loop contains both the mutation and an assignment to the same variable, the check stays
-  silent.
-* Remaining limit: a list passed to another method as an argument is not followed. A method that
-  mutates its parameter is not flagged, whatever the caller passes in (#371 was this shape).
-  Fields and parameters are not tracked either.
+* A local variable that is reassigned is judged by the last assignment (or the initialiser) that comes before the mutation in source order, so `list = new ArrayList<>(list)` before a mutation clears it and a reassignment after a mutation does not hide it. This applies only where source order decides: when that assignment sits in another branch of an `if`, `switch` or `try`, or when a loop contains both the mutation and an assignment to the same variable, the check stays silent.
+* Remaining limit: a list passed to another method as an argument is not followed. A method that mutates its parameter is not flagged, whatever the caller passes in (#371 was this shape). Fields and parameters are not tracked either.
+* The check also runs on test sources. A test that mutates an annotated result on purpose, to assert that the mutation is rejected, carries `@SuppressWarnings("ImmutableListMutation")` on the test method with a short comment.
 
-Measured cost: one to a few seconds on the `airsonic-main` javac pass (1.3–4.4s across measured
-runs, under 2% of a full test build).
+Measured cost: one to a few seconds on the `airsonic-main` javac pass (1.3–4.4s across measured runs, under 2% of a full test build).
 
 ## 6. Configuration
 

@@ -109,6 +109,7 @@ public class SonosHelper {
         podcasts.setId(SonosService.ID_PODCASTS);
         podcasts.setTitle("Podcasts");
 
+        // fixed-size by design: callers only read it
         return Arrays.asList(shuffle, library, playlists, starred, albumlists, podcasts);
     }
 
@@ -477,6 +478,7 @@ public class SonosHelper {
         songs.setCanPlay(true);
         songs.setTitle("Starred Songs");
 
+        // fixed-size by design: callers only read it
         return Arrays.asList(artists, albums, songs);
     }
 
@@ -529,6 +531,7 @@ public class SonosHelper {
         songs.setId(SonosService.ID_SEARCH_SONGS);
         songs.setTitle("Songs");
 
+        // fixed-size by design: callers only read it
         return Arrays.asList(artists, albums, songs);
     }
 

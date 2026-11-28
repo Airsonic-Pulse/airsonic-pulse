@@ -18,6 +18,7 @@
  */
 package org.airsonic.player.service;
 
+import org.airsonic.player.build.UnmodifiableResult;
 import org.airsonic.player.controller.CoverArtController;
 import org.airsonic.player.controller.JAXBWriter;
 import org.airsonic.player.domain.Album;
@@ -41,6 +42,7 @@ import org.subsonic.restapi.ReplayGain;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -176,6 +178,7 @@ public class JaxbContentService {
      * Called only by the 4-arg {@code createJaxbAlbum} overload, so list endpoints never pay
      * for the grouping (they pass {@code null} via the 3-arg overload).
      */
+    @UnmodifiableResult
     static List<DiscTitle> buildDiscTitles(List<MediaFile> albumTracks) {
         if (albumTracks == null || albumTracks.isEmpty()) {
             return List.of();
@@ -203,7 +206,7 @@ public class JaxbContentService {
             dt.setTitle(entry.getValue());
             result.add(dt);
         }
-        return result;
+        return Collections.unmodifiableList(result);
     }
 
     /**
@@ -217,6 +220,7 @@ public class JaxbContentService {
      * response emission. Returns an empty list (not null) so callers can iterate without
      * null-checking; an empty list naturally omits the repeated element entirely.
      */
+    @UnmodifiableResult
     static List<String> splitMultiValue(String packed) {
         if (packed == null || packed.isEmpty()) {
             return List.of();
@@ -228,7 +232,7 @@ public class JaxbContentService {
                 result.add(trimmed);
             }
         }
-        return result;
+        return Collections.unmodifiableList(result);
     }
 
     private static final java.util.regex.Pattern ITEM_DATE_PATTERN =
@@ -380,6 +384,7 @@ public class JaxbContentService {
         return child;
     }
 
+    @UnmodifiableResult
     List<Contributor> buildContributors(MediaFile mediaFile) {
         List<org.airsonic.player.domain.Contributor> records = Contributors.split(mediaFile.getContributors());
         if (records.isEmpty()) {
@@ -393,7 +398,7 @@ public class JaxbContentService {
             jaxb.setArtist(createJaxbArtistByName(record.name()));
             result.add(jaxb);
         }
-        return result;
+        return Collections.unmodifiableList(result);
     }
 
     ArtistID3 createJaxbArtistByName(String name) {

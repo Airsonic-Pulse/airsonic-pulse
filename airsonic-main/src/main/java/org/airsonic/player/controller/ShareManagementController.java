@@ -19,6 +19,7 @@
  */
 package org.airsonic.player.controller;
 
+import org.airsonic.player.build.UnmodifiableResult;
 import org.airsonic.player.domain.MediaFile;
 import org.airsonic.player.domain.PlayQueue;
 import org.airsonic.player.domain.Player;
@@ -93,6 +94,7 @@ public class ShareManagementController {
         return playlistId == null ? null : playlistService.getPlaylist(playlistId).getName();
     }
 
+    @UnmodifiableResult
     private List<MediaFile> getMediaFiles(HttpServletRequest request) throws Exception {
         Integer id = ServletRequestUtils.getIntParameter(request, "id");
         Integer playerId = ServletRequestUtils.getIntParameter(request, "player");
@@ -104,7 +106,7 @@ public class ShareManagementController {
             MediaFile album = mediaFileService.getMediaFile(id);
             int[] indexes = ServletRequestUtils.getIntParameters(request, "i");
             if (indexes.length == 0) {
-                return Arrays.asList(album);
+                return Collections.singletonList(album);
             }
             List<MediaFile> children = mediaFileService.getVisibleChildrenOf(album, false, true);
             for (int index : indexes) {
@@ -118,7 +120,7 @@ public class ShareManagementController {
             result = playlistService.getFilesInPlaylist(playlistId);
         }
 
-        return result;
+        return Collections.unmodifiableList(result);
     }
 
 }

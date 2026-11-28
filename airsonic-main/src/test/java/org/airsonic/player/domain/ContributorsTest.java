@@ -24,6 +24,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -157,5 +158,20 @@ public class ContributorsTest {
                 new Contributor("composer", null, "Bar"),
                 new Contributor("lyricist", null, "Baz"));
         assertEquals(source, Contributors.split(Contributors.pack(source)));
+    }
+
+    // callers are guarded by @UnmodifiableResult, which requires every path to be unmodifiable (#380)
+    @SuppressWarnings("ImmutableListMutation") // the rejected add is the assertion
+    @Test
+    public void splitResultIsUnmodifiableOnEveryPath() {
+        Contributor extra = new Contributor("composer", null, "Extra");
+
+        List<Contributor> blank = Contributors.split("");
+        assertThrows(UnsupportedOperationException.class, () -> blank.add(extra));
+
+        List<Contributor> parsed = Contributors.split(
+                Contributors.pack(List.of(new Contributor("composer", null, "John Williams"))));
+        assertEquals(1, parsed.size());
+        assertThrows(UnsupportedOperationException.class, () -> parsed.add(extra));
     }
 }

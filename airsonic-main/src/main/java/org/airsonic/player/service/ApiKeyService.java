@@ -18,6 +18,7 @@
  */
 package org.airsonic.player.service;
 
+import org.airsonic.player.build.UnmodifiableResult;
 import org.airsonic.player.domain.ApiKey;
 import org.airsonic.player.repository.ApiKeyRepository;
 import org.slf4j.Logger;
@@ -36,6 +37,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
@@ -173,11 +175,12 @@ public class ApiKeyService {
     }
 
     @Transactional(readOnly = true)
+    @UnmodifiableResult
     public List<ApiKey> list(String username) {
         if (username == null || username.isBlank()) {
             return List.of();
         }
-        return apiKeyRepository.findByUsernameOrderByCreatedAsc(username);
+        return Collections.unmodifiableList(apiKeyRepository.findByUsernameOrderByCreatedAsc(username));
     }
 
     @Transactional
