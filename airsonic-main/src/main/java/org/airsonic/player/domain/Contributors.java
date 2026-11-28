@@ -18,9 +18,11 @@
  */
 package org.airsonic.player.domain;
 
+import org.airsonic.player.build.UnmodifiableResult;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -69,6 +71,7 @@ public final class Contributors {
         return sb.length() == 0 ? null : sb.toString();
     }
 
+    @UnmodifiableResult
     public static List<Contributor> split(String packed) {
         if (StringUtils.isBlank(packed)) {
             return List.of();
@@ -91,7 +94,7 @@ public final class Contributors {
             String subRole = StringUtils.trimToNull(fields[1]);
             result.add(new Contributor(role, subRole, name));
         }
-        return result;
+        return Collections.unmodifiableList(result);
     }
 
     private static String sanitize(String value) {

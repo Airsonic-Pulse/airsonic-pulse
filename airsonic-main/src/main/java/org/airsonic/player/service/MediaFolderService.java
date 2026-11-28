@@ -1,6 +1,7 @@
 package org.airsonic.player.service;
 
 import com.google.common.collect.Streams;
+import org.airsonic.player.build.UnmodifiableResult;
 import org.airsonic.player.command.MusicFolderSettingsCommand.MusicFolderInfo;
 import org.airsonic.player.domain.MediaFile.MediaType;
 import org.airsonic.player.domain.MusicFolder;
@@ -23,8 +24,8 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -88,6 +89,7 @@ public class MediaFolderService {
      * @return Possibly empty list of music folders.
      */
     @Transactional
+    @UnmodifiableResult
     public List<MusicFolder> getMusicFoldersForUser(String username) {
         return cachedMusicFoldersPerUser.computeIfAbsent(username, u -> {
             return userRepository.findByUsername(u)
@@ -97,7 +99,7 @@ public class MediaFolderService {
                         .filter(folder -> folder.isEnabled() && !folder.isDeleted() && Files.exists(folder.getPath()))
                         .toList();
                 })
-                .orElse(new ArrayList<>());
+                .orElse(Collections.emptyList());
         });
     }
 

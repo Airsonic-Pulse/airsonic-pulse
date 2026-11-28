@@ -30,6 +30,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -413,6 +414,22 @@ class ApiKeyServiceTest {
         assertTrue(service.list(null).isEmpty());
         assertTrue(service.list("").isEmpty());
         verify(apiKeyRepository, never()).findByUsernameOrderByCreatedAsc(any());
+    }
+
+    // list carries @UnmodifiableResult, which requires every path to be unmodifiable (#380)
+    @SuppressWarnings("ImmutableListMutation") // the rejected add is the assertion
+    @Test
+    void list_resultIsUnmodifiableOnEveryPath() {
+        ApiKey a = new ApiKey("alice", "h1", "k1", Instant.now(), null);
+        ApiKey extra = new ApiKey("alice", "h2", "k2", Instant.now(), null);
+        when(apiKeyRepository.findByUsernameOrderByCreatedAsc("alice")).thenReturn(new ArrayList<>(List.of(a)));
+
+        List<ApiKey> blank = service.list("");
+        assertThrows(UnsupportedOperationException.class, () -> blank.add(extra));
+
+        List<ApiKey> keys = service.list("alice");
+        assertEquals(List.of(a), keys);
+        assertThrows(UnsupportedOperationException.class, () -> keys.add(extra));
     }
 
     @Test

@@ -25,6 +25,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.google.common.primitives.Ints;
+import org.airsonic.player.build.UnmodifiableResult;
 import org.apache.commons.lang3.SystemUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -61,11 +62,14 @@ public final class Util {
         return SystemUtils.IS_OS_WINDOWS;
     }
 
+    @UnmodifiableResult
     public static <T> List<T> subList(List<T> list, long offset, long max) {
         if (list.size() == Integer.MAX_VALUE) {
             return list.stream().skip(offset).limit(max).toList();
         }
-        return list.subList(Math.min(list.size(), Ints.saturatedCast(offset)), Math.min(list.size(), Ints.saturatedCast(offset + max)));
+        // still a view of the given list, only read-only
+        return Collections.unmodifiableList(
+                list.subList(Math.min(list.size(), Ints.saturatedCast(offset)), Math.min(list.size(), Ints.saturatedCast(offset + max))));
     }
 
     public static int[] toIntArray(List<Integer> values) {

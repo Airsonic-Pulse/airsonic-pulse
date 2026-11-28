@@ -154,6 +154,19 @@ public class MediaFolderServiceTest {
         verify(userRepository).findByUsername(TEST_USER_NAME);
     }
 
+    // the returned instance is cached and handed to every caller, so it must be unmodifiable on
+    // both paths (#380)
+    @SuppressWarnings("ImmutableListMutation") // the rejected add is the assertion
+    @Test
+    public void testGetMusicFoldersForUserIsUnmodifiableOnEveryPath() {
+        List<MusicFolder> unknownUser = mediaFolderService.getMusicFoldersForUser("no-such-user-380");
+        assertTrue(unknownUser.isEmpty());
+        assertThrows(UnsupportedOperationException.class, () -> unknownUser.add(null));
+
+        List<MusicFolder> knownUser = mediaFolderService.getMusicFoldersForUser(TEST_USER_NAME);
+        assertThrows(UnsupportedOperationException.class, () -> knownUser.add(null));
+    }
+
     @Test
     public void testSetMusicFoldersForUser() {
         // given

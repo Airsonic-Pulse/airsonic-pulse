@@ -21,6 +21,7 @@
 package org.airsonic.player.service.upnp;
 
 import com.google.common.primitives.Ints;
+import org.airsonic.player.build.UnmodifiableResult;
 import org.airsonic.player.domain.MediaFile;
 import org.airsonic.player.domain.MusicFolder;
 import org.airsonic.player.domain.ParamSearchResult;
@@ -40,6 +41,7 @@ import org.springframework.stereotype.Service;
 
 import java.net.URI;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 
@@ -107,12 +109,13 @@ public class MediaFileUpnpProcessor extends UpnpContentProcessor <MediaFile, Med
     }
 
     @Override
+    @UnmodifiableResult
     public List<MediaFile> getAllItems() {
         List<MusicFolder> allFolders = mediaFolderService.getAllMusicFolders();
 
         if (allFolders.size() == 1) {
             // if there's only one root folder just return it
-            return getChildren(mediaFileService.getMediaFile("", allFolders.getFirst()));
+            return Collections.unmodifiableList(getChildren(mediaFileService.getMediaFile("", allFolders.getFirst())));
         } else {
             return allFolders.stream().map(f -> mediaFileService.getMediaFile("", f)).toList();
         }

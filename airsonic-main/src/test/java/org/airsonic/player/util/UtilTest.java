@@ -6,7 +6,9 @@ import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -81,4 +83,25 @@ public class UtilTest {
         assertNotNull(statistics);
     }
 
+    // subList carries @UnmodifiableResult: a read-only view of the requested window (#380)
+    @SuppressWarnings("ImmutableListMutation") // the rejected add is the assertion
+    @Test
+    public void subListIsAnUnmodifiableViewOfTheWindow() {
+        List<String> source = new ArrayList<>(List.of("a", "b", "c", "d", "e"));
+
+        List<String> window = Util.subList(source, 1, 3);
+        assertEquals(List.of("b", "c", "d"), window);
+        assertThrows(UnsupportedOperationException.class, () -> window.add("x"));
+        assertEquals(5, source.size());
+
+        // offset and length are clamped to the list
+        assertEquals(List.of("e"), Util.subList(source, 4, 10));
+        List<String> beyond = Util.subList(source, 9, 3);
+        assertTrue(beyond.isEmpty());
+        assertThrows(UnsupportedOperationException.class, () -> beyond.add("x"));
+
+        // still a view: a change to an element of the backing list shows through
+        source.set(1, "B");
+        assertEquals(List.of("B", "c", "d"), window);
+    }
 }

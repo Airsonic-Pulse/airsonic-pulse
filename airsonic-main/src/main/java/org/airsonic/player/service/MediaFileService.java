@@ -1624,10 +1624,11 @@ public class MediaFileService {
      * @param sort Whether to sort files in the same directory.
      * @return All descendant music files.
      */
+    @UnmodifiableResult
     public List<MediaFile> getDescendantsOf(MediaFile ancestor, boolean sort) {
 
         if (ancestor.isFile()) {
-            return Arrays.asList(ancestor);
+            return List.of(ancestor);
         }
 
         List<MediaFile> result = new ArrayList<MediaFile>();
@@ -1639,7 +1640,7 @@ public class MediaFileService {
                 result.add(child);
             }
         }
-        return result;
+        return Collections.unmodifiableList(result);
     }
 
     public void setMetaDataParserFactory(MetaDataParserFactory metaDataParserFactory) {
