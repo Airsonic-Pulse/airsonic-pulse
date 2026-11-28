@@ -36,12 +36,14 @@
             <artifactId>airsonic-sonos-api</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <!-- compile-scope for the UnmodifiableResult annotation only; the error-prone checker
-             machinery in that module is provided-scope and does not reach this classpath -->
+        <!-- on the compile classpath for the UnmodifiableResult annotation only. The annotation has
+             CLASS retention and nothing reads it at runtime, so the jar is provided-scope and is
+             not packaged in the WAR (#427) -->
         <dependency>
             <groupId>org.airsonic.player</groupId>
             <artifactId>airsonic-build-checks</artifactId>
             <version>${project.version}</version>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>org.yaml</groupId>
@@ -672,6 +674,14 @@
                 <configuration>
                     <mainClass>org.airsonic.player.Application</mainClass>
                     <layout>WAR</layout>
+                    <!-- build tooling: without this the repackage copies the provided-scope jar
+                         to WEB-INF/lib-provided (#427) -->
+                    <excludes>
+                        <exclude>
+                            <groupId>org.airsonic.player</groupId>
+                            <artifactId>airsonic-build-checks</artifactId>
+                        </exclude>
+                    </excludes>
                 </configuration>
                 <executions>
                   <execution>
