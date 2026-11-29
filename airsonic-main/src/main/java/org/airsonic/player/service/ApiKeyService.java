@@ -21,6 +21,7 @@ package org.airsonic.player.service;
 import org.airsonic.player.build.UnmodifiableResult;
 import org.airsonic.player.domain.ApiKey;
 import org.airsonic.player.repository.ApiKeyRepository;
+import org.airsonic.player.service.cache.ApiKeyGenerationRateLimiter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -41,6 +42,9 @@ import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Storage layer for the OpenSubsonic {@code apiKeyAuthentication} extension (#145).
@@ -71,15 +75,29 @@ public class ApiKeyService {
     private static final int PEPPER_BYTES = 32;
     private static final String HMAC_ALGORITHM = "HmacSHA256";
 
+    /**
+     * Keys a user may have at the same time (#239). Every key that has not expired counts,
+     * enabled or disabled: a disabled key can be enabled again, so leaving it out would let a
+     * user make room by disabling keys. Expired and revoked keys do not count.
+     */
+    public static final int MAX_KEYS_PER_USER = 20;
+
     private final SettingsService settingsService;
     private final ApiKeyRepository apiKeyRepository;
+    private final ApiKeyGenerationRateLimiter generationRateLimiter;
     private final SecureRandom secureRandom = new SecureRandom();
+
+    // One lock per user who has generated a key; see generate(). The entries stay: the map is
+    // bounded by the number of users.
+    private final ConcurrentMap<String, ReentrantLock> generationLocks = new ConcurrentHashMap<>();
 
     private volatile byte[] pepper;
 
-    public ApiKeyService(SettingsService settingsService, ApiKeyRepository apiKeyRepository) {
+    public ApiKeyService(SettingsService settingsService, ApiKeyRepository apiKeyRepository,
+            ApiKeyGenerationRateLimiter generationRateLimiter) {
         this.settingsService = settingsService;
         this.apiKeyRepository = apiKeyRepository;
+        this.generationRateLimiter = generationRateLimiter;
     }
 
     @PostConstruct
@@ -106,8 +124,20 @@ public class ApiKeyService {
      * Generate and persist a new API key for the given user. Returns the raw key as the caller
      * must show it exactly once — neither this method nor any downstream code stores or logs it.
      * The persisted {@link ApiKey} carries only the HMAC.
+     * <p>
+     * Two limits apply per user (#239): at most {@link #MAX_KEYS_PER_USER} unexpired keys,
+     * and at most {@link ApiKeyGenerationRateLimiter#MAX_GENERATIONS_PER_WINDOW} generations per
+     * {@link ApiKeyGenerationRateLimiter#WINDOW}. The cap is checked first. A rejected call
+     * creates nothing and does not count toward the rate.
+     * <p>
+     * This method is deliberately not transactional. It takes the user's lock and only then
+     * calls the transactional {@link #generateWithinLimits}, so the transaction has committed
+     * before the lock is released and the next call for the same user counts this key. With
+     * the lock taken inside the transaction, a second call could count before the first commit.
+     *
+     * @throws KeyLimitReachedException        the user already has the maximum number of keys
+     * @throws GenerationRateExceededException the user generated too many keys in a short time
      */
-    @Transactional
     public GeneratedApiKey generate(String username, String name, Instant expiresAt) {
         if (username == null || username.isBlank()) {
             throw new IllegalArgumentException("username is required");
@@ -115,13 +145,44 @@ public class ApiKeyService {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("name is required");
         }
+        ReentrantLock lock = generationLocks.computeIfAbsent(username, u -> new ReentrantLock());
+        lock.lock();
+        try {
+            GeneratedApiKey generated = generateWithinLimits(username, name, expiresAt);
+            generationRateLimiter.recordGeneration(username);
+            return generated;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    // Called with the user's generation lock held.
+    @Transactional
+    GeneratedApiKey generateWithinLimits(String username, String name, Instant expiresAt) {
+        Instant now = Instant.now();
+        if (apiKeyRepository.countUnexpired(username, now) >= MAX_KEYS_PER_USER) {
+            LOG.info("API key generation rejected: user has reached the cap of {} keys (enabled or disabled, not expired) [user={}]",
+                    MAX_KEYS_PER_USER, forLog(username));
+            throw new KeyLimitReachedException();
+        }
+        if (!generationRateLimiter.isAllowed(username)) {
+            LOG.info("API key generation rejected: rate limit of {} keys per {} seconds reached [user={}]",
+                    ApiKeyGenerationRateLimiter.MAX_GENERATIONS_PER_WINDOW,
+                    ApiKeyGenerationRateLimiter.WINDOW.toSeconds(), forLog(username));
+            throw new GenerationRateExceededException();
+        }
         byte[] random = new byte[KEY_RANDOM_BYTES];
         secureRandom.nextBytes(random);
         String rawKey = KEY_PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(random);
         String hash = hash(rawKey);
-        ApiKey entity = new ApiKey(username, hash, name.trim(), Instant.now(), expiresAt);
+        ApiKey entity = new ApiKey(username, hash, name.trim(), now, expiresAt);
         apiKeyRepository.save(entity);
         return new GeneratedApiKey(rawKey, entity);
+    }
+
+    // no control characters in a log line
+    private static String forLog(String username) {
+        return username.replaceAll("\\p{Cntrl}", "?");
     }
 
     /**
@@ -240,6 +301,25 @@ public class ApiKeyService {
      * and the persisted entity (id, name, created, etc. — but NOT the raw key).
      */
     public record GeneratedApiKey(String rawKey, ApiKey persisted) {
+    }
+
+    /**
+     * The user already has {@link #MAX_KEYS_PER_USER} unexpired keys (#239). The message
+     * carries no number; what the user is told comes from the i18n bundles.
+     */
+    public static class KeyLimitReachedException extends RuntimeException {
+        public KeyLimitReachedException() {
+            super("Maximum number of API keys reached");
+        }
+    }
+
+    /**
+     * The user generated too many keys within the rate window (#239).
+     */
+    public static class GenerationRateExceededException extends RuntimeException {
+        public GenerationRateExceededException() {
+            super("Too many API keys generated in a short time");
+        }
     }
 
     /**

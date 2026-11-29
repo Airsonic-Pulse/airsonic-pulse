@@ -20,6 +20,7 @@ package org.airsonic.player.service;
 
 import org.airsonic.player.domain.ApiKey;
 import org.airsonic.player.repository.ApiKeyRepository;
+import org.airsonic.player.service.cache.ApiKeyGenerationRateLimiter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -59,6 +60,8 @@ class ApiKeyServiceTest {
     private SettingsService settingsService;
     @Mock
     private ApiKeyRepository apiKeyRepository;
+    @Mock
+    private ApiKeyGenerationRateLimiter generationRateLimiter;
 
     private ApiKeyService service;
 
@@ -74,7 +77,9 @@ class ApiKeyServiceTest {
         // Lenient — not every test exercises the pepper path (list/revoke/setEnabled don't).
         lenient().when(settingsService.getApiKeyPepper())
                 .thenAnswer(inv -> propStore.get("ApiKeyPepper"));
-        service = new ApiKeyService(settingsService, apiKeyRepository);
+        // Lenient: only generate asks. A user is within the rate unless a test says otherwise.
+        lenient().when(generationRateLimiter.isAllowed(any())).thenReturn(true);
+        service = new ApiKeyService(settingsService, apiKeyRepository, generationRateLimiter);
     }
 
     private void wireSetterCapture() {
@@ -102,7 +107,7 @@ class ApiKeyServiceTest {
         String firstPepper = propStore.get("ApiKeyPepper");
 
         // Second boot: a fresh service instance reads the same pepper from props, no regenerate.
-        ApiKeyService second = new ApiKeyService(settingsService, apiKeyRepository);
+        ApiKeyService second = new ApiKeyService(settingsService, apiKeyRepository, generationRateLimiter);
         second.bootstrapPepper();
         assertEquals(firstPepper, propStore.get("ApiKeyPepper"),
                 "pepper must survive across boots");
@@ -547,5 +552,105 @@ class ApiKeyServiceTest {
         ApiKey unsaved = new ApiKey("alice", "h", "k", Instant.now(), null);
         service.markUsed(unsaved, Duration.ofMinutes(5));
         verifyNoInteractions(apiKeyRepository);
+    }
+
+    // ---------- #239: cap on keys and generation rate ----------
+
+    @Test
+    void generate_withTheMaximumOfKeys_isRejectedAndSavesNothing() {
+        wireSetterCapture();
+        service.bootstrapPepper();
+        when(apiKeyRepository.countUnexpired(org.mockito.ArgumentMatchers.eq("alice"), any()))
+                .thenReturn((long) ApiKeyService.MAX_KEYS_PER_USER);
+
+        assertThrows(ApiKeyService.KeyLimitReachedException.class, () -> service.generate("alice", "phone", null));
+
+        verify(apiKeyRepository, never()).save(any(ApiKey.class));
+        verify(generationRateLimiter, never()).recordGeneration(any());
+    }
+
+    @Test
+    void generate_aboveTheMaximum_isRejectedAndTouchesNoExistingKey() {
+        wireSetterCapture();
+        service.bootstrapPepper();
+        when(apiKeyRepository.countUnexpired(org.mockito.ArgumentMatchers.eq("alice"), any())).thenReturn(25L);
+
+        assertThrows(ApiKeyService.KeyLimitReachedException.class, () -> service.generate("alice", "phone", null));
+
+        // the count is the only thing asked of the repository: nothing saved, nothing deleted
+        verify(apiKeyRepository).countUnexpired(org.mockito.ArgumentMatchers.eq("alice"), any());
+        org.mockito.Mockito.verifyNoMoreInteractions(apiKeyRepository);
+    }
+
+    @Test
+    void generate_oneBelowTheMaximum_succeedsAndIsRecordedForTheRate() {
+        wireSetterCapture();
+        service.bootstrapPepper();
+        when(apiKeyRepository.countUnexpired(org.mockito.ArgumentMatchers.eq("alice"), any()))
+                .thenReturn((long) ApiKeyService.MAX_KEYS_PER_USER - 1);
+
+        assertNotNull(service.generate("alice", "phone", null).rawKey());
+
+        verify(apiKeyRepository).save(any(ApiKey.class));
+        verify(generationRateLimiter).recordGeneration("alice");
+    }
+
+    @Test
+    void generate_overTheRate_isRejectedSavesNothingAndIsNotRecorded() {
+        wireSetterCapture();
+        service.bootstrapPepper();
+        when(generationRateLimiter.isAllowed("alice")).thenReturn(false);
+
+        assertThrows(ApiKeyService.GenerationRateExceededException.class, () -> service.generate("alice", "phone", null));
+
+        verify(apiKeyRepository, never()).save(any(ApiKey.class));
+        verify(generationRateLimiter, never()).recordGeneration(any());
+    }
+
+    @Test
+    void generate_atTheMaximumAndOverTheRate_reportsTheMaximum() {
+        wireSetterCapture();
+        service.bootstrapPepper();
+        when(apiKeyRepository.countUnexpired(org.mockito.ArgumentMatchers.eq("alice"), any()))
+                .thenReturn((long) ApiKeyService.MAX_KEYS_PER_USER);
+        lenient().when(generationRateLimiter.isAllowed("alice")).thenReturn(false);
+
+        assertThrows(ApiKeyService.KeyLimitReachedException.class, () -> service.generate("alice", "phone", null));
+
+        verify(generationRateLimiter, never()).isAllowed(any());
+    }
+
+    @Test
+    void generate_rejectionsAreAuditedWithUserAndReasonAndNoKeyMaterial() {
+        wireSetterCapture();
+        service.bootstrapPepper();
+        ch.qos.logback.classic.Logger logger =
+                (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(ApiKeyService.class);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> appender =
+                new ch.qos.logback.core.read.ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        // the audit lines are INFO; the test logging configuration may sit above that
+        ch.qos.logback.classic.Level levelBefore = logger.getLevel();
+        logger.setLevel(ch.qos.logback.classic.Level.INFO);
+        try {
+            when(apiKeyRepository.countUnexpired(org.mockito.ArgumentMatchers.eq("alice"), any()))
+                    .thenReturn((long) ApiKeyService.MAX_KEYS_PER_USER);
+            assertThrows(ApiKeyService.KeyLimitReachedException.class, () -> service.generate("alice", "phone", null));
+
+            when(generationRateLimiter.isAllowed("bob")).thenReturn(false);
+            assertThrows(ApiKeyService.GenerationRateExceededException.class, () -> service.generate("bob", "phone", null));
+        } finally {
+            logger.setLevel(levelBefore);
+            logger.detachAppender(appender);
+        }
+
+        List<String> lines = appender.list.stream()
+                .map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+                .toList();
+        assertEquals(2, lines.size());
+        assertTrue(lines.get(0).contains("cap") && lines.get(0).contains("user=alice"), lines.get(0));
+        assertTrue(lines.get(1).contains("rate limit") && lines.get(1).contains("user=bob"), lines.get(1));
+        assertTrue(lines.stream().noneMatch(line -> line.contains(ApiKeyService.KEY_PREFIX)));
     }
 }

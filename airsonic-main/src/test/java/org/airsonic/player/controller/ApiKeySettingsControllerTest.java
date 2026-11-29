@@ -392,4 +392,68 @@ class ApiKeySettingsControllerTest {
         assertThat(secondGetModel).doesNotContainKey("freshlyGeneratedKey");
         assertThat(secondGetModel).doesNotContainKey("freshlyGeneratedName");
     }
+
+    // ---------- #239: cap and rate rejections ----------
+
+    private static final java.util.regex.Pattern DIGIT = java.util.regex.Pattern.compile("[0-9]");
+
+    private static String englishMessage(String key) throws java.io.IOException {
+        java.util.Properties bundle = new java.util.Properties();
+        try (java.io.InputStream in = ApiKeySettingsControllerTest.class
+                .getResourceAsStream("/org/airsonic/player/i18n/ResourceBundle_en.properties")) {
+            bundle.load(in);
+        }
+        return bundle.getProperty(key);
+    }
+
+    @Test
+    @WithMockUser(username = ALICE)
+    void generate_keyLimitReached_flashesItsMessageAndNoKey() throws Exception {
+        when(apiKeyService.list(ALICE)).thenReturn(List.of());
+        when(apiKeyService.generate(eq(ALICE), eq("phone"), eq(null)))
+                .thenThrow(new ApiKeyService.KeyLimitReachedException());
+
+        mockMvc.perform(post("/apikeySettings/generate").param("name", "phone").with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/apikeySettings.view"))
+                .andExpect(flash().attribute("settings_toast", false))
+                .andExpect(flash().attribute("apikey_error", "apikeysettings.error.keyLimitReached"))
+                .andExpect(flash().attributeCount(2));
+    }
+
+    @Test
+    @WithMockUser(username = ALICE)
+    void generate_rateExceeded_flashesItsMessageAndNoKey() throws Exception {
+        when(apiKeyService.list(ALICE)).thenReturn(List.of());
+        when(apiKeyService.generate(eq(ALICE), eq("phone"), eq(null)))
+                .thenThrow(new ApiKeyService.GenerationRateExceededException());
+
+        mockMvc.perform(post("/apikeySettings/generate").param("name", "phone").with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/apikeySettings.view"))
+                .andExpect(flash().attribute("settings_toast", false))
+                .andExpect(flash().attribute("apikey_error", "apikeysettings.error.generationRateExceeded"))
+                .andExpect(flash().attributeCount(2));
+    }
+
+    @Test
+    @WithMockUser(username = ALICE)
+    void rejectionMessages_areRenderedThroughTheBundleAndNameNoLimit() throws Exception {
+        when(apiKeyService.list(ALICE)).thenReturn(List.of());
+
+        for (String key : List.of("apikeysettings.error.keyLimitReached", "apikeysettings.error.generationRateExceeded")) {
+            String message = englishMessage(key);
+            assertThat(message).isNotBlank();
+            assertThat(DIGIT.matcher(message).find()).as("no number in: %s", message).isFalse();
+
+            String body = mockMvc.perform(get("/apikeySettings").flashAttr("apikey_error", key))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            // This slice has no message source, so the page shows the key as an unresolved
+            // message code: that proves the template treats the flash value as a message key.
+            // The text behind the key is checked above, straight from the bundle.
+            assertThat(body).contains("<p class=\"warning\">??" + key + "_en??</p>");
+            assertThat(body).doesNotContain("ap_");
+        }
+    }
 }

@@ -87,8 +87,14 @@ public class APIKeyAuthTest {
         System.setProperty("airsonic.home", tempDir.toString());
     }
 
+    @Autowired
+    private javax.cache.CacheManager cacheManager;
+
     @BeforeEach
     public void setUp() {
+        // every test generates a key for the same user; the generation rate limit (#239) is not
+        // what this class is about
+        cacheManager.getCache(org.airsonic.player.spring.CacheConfiguration.API_KEY_GENERATION_CACHE).clear();
         ApiKeyService.GeneratedApiKey g = apiKeyService.generate(USERNAME, "test-key", null);
         this.aliveKey = g.rawKey();
         this.aliveKeyId = g.persisted().getId();

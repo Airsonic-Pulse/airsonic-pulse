@@ -22,6 +22,8 @@ import org.airsonic.player.domain.ApiKey;
 import org.airsonic.player.domain.User;
 import org.airsonic.player.service.ApiKeyService;
 import org.airsonic.player.service.ApiKeyService.GeneratedApiKey;
+import org.airsonic.player.service.ApiKeyService.GenerationRateExceededException;
+import org.airsonic.player.service.ApiKeyService.KeyLimitReachedException;
 import org.airsonic.player.service.SecurityService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -123,7 +125,18 @@ public class ApiKeySettingsController {
             return "redirect:/apikeySettings.view";
         }
 
-        GeneratedApiKey generated = apiKeyService.generate(user.getName(), trimmedName, expiresAtInstant);
+        GeneratedApiKey generated;
+        try {
+            generated = apiKeyService.generate(user.getName(), trimmedName, expiresAtInstant);
+        } catch (KeyLimitReachedException x) {
+            redirectAttributes.addFlashAttribute("settings_toast", false);
+            redirectAttributes.addFlashAttribute("apikey_error", "apikeysettings.error.keyLimitReached");
+            return "redirect:/apikeySettings.view";
+        } catch (GenerationRateExceededException x) {
+            redirectAttributes.addFlashAttribute("settings_toast", false);
+            redirectAttributes.addFlashAttribute("apikey_error", "apikeysettings.error.generationRateExceeded");
+            return "redirect:/apikeySettings.view";
+        }
 
         // Raw key flows back to the view via flash attributes ONLY. Spring's FlashMap
         // removes them from the session after the next request retrieves them, so the

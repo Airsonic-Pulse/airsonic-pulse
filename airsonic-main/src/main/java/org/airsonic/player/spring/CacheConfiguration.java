@@ -46,6 +46,7 @@ public class CacheConfiguration {
     public static final String PLAYLIST_USERS_CACHE = "playlistUsersCache";
     public static final String ARTIST_BY_NAME_CACHE = "artistByNameCache";
     public static final String LEGACY_AUTH_WARNING_CACHE = "legacyAuthWarningCache";
+    public static final String API_KEY_GENERATION_CACHE = "apiKeyGenerationCache";
 
 
     @Autowired
@@ -128,6 +129,15 @@ public class CacheConfiguration {
                         CacheConfigurationBuilder.newCacheConfigurationBuilder(String.class, Boolean.class, artistByNamePools)
                                 .withClassLoader(cl)
                                 .withExpiry(ExpiryPolicyBuilder.timeToLiveExpiration(Duration.ofDays(1)))
+                                .withService(cacheLogging))
+                // Per-user times of recent API key generations, for the generation rate limit
+                // (#239). An entry is rewritten on every successful generation and expires one
+                // minute after the last one, which is the length of the rate window. The value
+                // holds timestamps only, never key material.
+                .withCache(API_KEY_GENERATION_CACHE,
+                        CacheConfigurationBuilder.newCacheConfigurationBuilder(String.class, long[].class, artistByNamePools)
+                                .withClassLoader(cl)
+                                .withExpiry(ExpiryPolicyBuilder.timeToLiveExpiration(Duration.ofMinutes(1)))
                                 .withService(cacheLogging))
                 .build();
     }

@@ -108,7 +108,12 @@ public class PasswordAuthToggleTest {
         this.createdKeyIds.clear();
     }
 
+    @Autowired
+    private javax.cache.CacheManager cacheManager;
+
     private String generateKey(String name) {
+        // the generation rate limit (#239) is not what this class is about
+        cacheManager.getCache(org.airsonic.player.spring.CacheConfiguration.API_KEY_GENERATION_CACHE).clear();
         ApiKeyService.GeneratedApiKey generated = apiKeyService.generate(USERNAME, name, null);
         this.createdKeyIds.add(generated.persisted().getId());
         return generated.rawKey();
