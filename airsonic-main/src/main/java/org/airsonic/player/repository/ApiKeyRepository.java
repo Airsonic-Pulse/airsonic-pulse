@@ -20,8 +20,11 @@ package org.airsonic.player.repository;
 
 import org.airsonic.player.domain.ApiKey;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -31,4 +34,14 @@ public interface ApiKeyRepository extends JpaRepository<ApiKey, Integer> {
     Optional<ApiKey> findByKeyHash(String keyHash);
 
     List<ApiKey> findByUsernameOrderByCreatedAsc(String username);
+
+    /**
+     * Number of the user's keys that work at {@code now} or can be made to work again: every
+     * key without an expiry or expiring after {@code now}, enabled or disabled. A disabled key
+     * counts because its owner can enable it again; an expired key does not, because nothing
+     * changes an expiry once the key exists.
+     */
+    @Query("select count(k) from ApiKey k where k.username = :username"
+            + " and (k.expiresAt is null or k.expiresAt > :now)")
+    long countUnexpired(@Param("username") String username, @Param("now") Instant now);
 }
