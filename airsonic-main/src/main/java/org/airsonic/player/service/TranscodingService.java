@@ -50,7 +50,6 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.IntStream;
 
 /**
  * Provides services for transcoding media. Transcoding is the process of
@@ -407,7 +406,7 @@ public class TranscodingService {
                 Optional.ofNullable(videoTranscodingSettings).map(VideoTranscodingSettings::getTimeOffset).map(String::valueOf)
                         .or(() -> Optional.ofNullable(offsetSeconds).filter(v -> v > 0).map(String::valueOf))
                         .orElse(String.valueOf(mediaFile.getStartPosition())),
-                Optional.ofNullable(videoTranscodingSettings).map(VideoTranscodingSettings::getDuration).map(String::valueOf).orElse(String.valueOf(mediaFile.getDuration())),
+                durationVariable(videoTranscodingSettings, mediaFile),
                 Optional.ofNullable(videoTranscodingSettings).map(VideoTranscodingSettings::getWidth).map(String::valueOf).orElse(null),
                 Optional.ofNullable(videoTranscodingSettings).map(VideoTranscodingSettings::getHeight).map(String::valueOf).orElse(null),
                 Optional.ofNullable(maxBitRate).map(TranscodingService::getAverageVideoBitRate).map(String::valueOf).orElse(null),
@@ -423,20 +422,60 @@ public class TranscodingService {
         return new TranscodeInputStream(builder, in, tmpFile);
     }
 
+    // null when neither the video settings nor the media file has a duration (#367)
+    static String durationVariable(VideoTranscodingSettings videoTranscodingSettings, MediaFile mediaFile) {
+        return Optional.ofNullable(videoTranscodingSettings).map(VideoTranscodingSettings::getDuration).map(String::valueOf)
+                .or(() -> Optional.ofNullable(mediaFile.getDuration()).map(String::valueOf))
+                .orElse(null);
+    }
+
+    /**
+     * Splits the command and substitutes the variables. A token that names a variable without a
+     * value is left out, together with the flag in front of it if there is one: an unknown
+     * duration turns "-t %d" into nothing instead of "-t %d" or "-t null" (#367). Commands whose
+     * variables all have values are built exactly as before.
+     */
     public ProcessBuilder transformTranscodingVariables(String command, Map<String, String> vars) {
         String[] splitCommand = StringUtil.split(command);
         List<String> kl = new ArrayList<>(vars.size());
         List<String> vl = new ArrayList<>(vars.size());
-        vars.entrySet().stream().filter(e -> e.getValue() != null).forEach(e -> {
-            kl.add(e.getKey());
-            vl.add(e.getValue());
+        List<String> withoutValue = new ArrayList<>();
+        vars.entrySet().forEach(e -> {
+            if (e.getValue() != null) {
+                kl.add(e.getKey());
+                vl.add(e.getValue());
+            } else {
+                withoutValue.add(e.getKey());
+            }
         });
         String[] ka = kl.toArray(new String[0]);
         String[] va = vl.toArray(new String[0]);
-        List<String> result = IntStream.range(0, splitCommand.length)
-                .mapToObj(i -> substituteTranscodingVariable(i, splitCommand[i], ka, va)).toList();
+
+        List<String> result = new ArrayList<>(splitCommand.length);
+        // whether the last token added is a flag that a dropped token takes with it
+        boolean flagBefore = false;
+        for (int i = 0; i < splitCommand.length; i++) {
+            String token = splitCommand[i];
+            List<String> missing = i == 0 ? List.of() : withoutValue.stream().filter(token::contains).sorted().toList();
+            if (missing.isEmpty()) {
+                result.add(substituteTranscodingVariable(i, token, ka, va));
+                flagBefore = i > 0 && isFlag(token, vars);
+            } else if (flagBefore) {
+                String flag = result.removeLast();
+                LOG.debug("No value for {}: dropped '{} {}' from the transcoding command", missing, flag, token);
+                flagBefore = false;
+            } else {
+                LOG.debug("No value for {}: dropped '{}' from the transcoding command", missing, token);
+            }
+        }
 
         return new ProcessBuilder(result);
+    }
+
+    // A lone "-" stands for stdin or stdout and is not a flag; a token with a placeholder is a
+    // value, whatever it starts with.
+    private static boolean isFlag(String token, Map<String, String> vars) {
+        return token.length() > 1 && token.startsWith("-") && vars.keySet().stream().noneMatch(token::contains);
     }
 
     public String substituteTranscodingVariable(int index, String commandSegment, String[] keys, String[] values) {
