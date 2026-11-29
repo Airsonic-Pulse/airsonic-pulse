@@ -25,16 +25,38 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
 import java.util.function.BiConsumer;
 
 import static java.util.stream.Collectors.toMap;
 
+/**
+ * Watches directories and hands each filesystem event to the handler its consumer registered.
+ *
+ * <p>Every event gets its own virtual thread, and at most {@link #MAX_CONCURRENT_HANDLERS}
+ * handlers run at the same time across all watchers: a handler takes a permit before it is
+ * called and gives it back when it returns. Events beyond the bound wait for a permit; none is
+ * dropped, and the watcher loop never waits. A consumer therefore gets bounded concurrency by
+ * default (#243).
+ *
+ * <p>Debouncing stays with the consumer. A burst of events for one file reaches the handler as
+ * that many calls, and a handler that should react once per settled file has to coalesce them
+ * itself, the way {@link PlaylistImportThrottle} does for the playlist folder.
+ */
 @Service
 public class PathWatcherService {
     private static final Logger LOG = LoggerFactory.getLogger(PathWatcherService.class);
 
+    /**
+     * Handlers that may run at the same time. Twice the playlist import bound's default, so
+     * this layer is not the tighter limit for that consumer, and below the default pool of 20
+     * database connections, so a handler that works on the database cannot take them all.
+     */
+    static final int MAX_CONCURRENT_HANDLERS = 16;
+
     private final ExecutorService watcherThread = Executors.newSingleThreadExecutor(Util.getDaemonThreadfactory("path-watcher-thread-"));
     private final ExecutorService watcherFunctionThreadPool = Executors.newVirtualThreadPerTaskExecutor();
+    private final Semaphore handlerPermits = new Semaphore(MAX_CONCURRENT_HANDLERS);
 
     private final Map<WatchKey, Map<Kind<? extends Object>, BiConsumer<Path, WatchEvent<Path>>>> watchFunctions = new ConcurrentHashMap<>();
     private final Map<String, WatchKey> watchNames = new ConcurrentHashMap<>();
@@ -53,12 +75,33 @@ public class PathWatcherService {
                 continue;
             }
             for (WatchEvent<?> event : key.pollEvents()) {
-                Optional.ofNullable(fs.get(event.kind())).ifPresent(f -> watcherFunctionThreadPool.submit(() -> f.accept((Path) key.watchable(), (WatchEvent<Path>) event)));
+                Optional.ofNullable(fs.get(event.kind())).ifPresent(f -> dispatch(f, (Path) key.watchable(), (WatchEvent<Path>) event));
             }
             // To keep receiving events
             key.reset();
         }
     };
+
+    // Called on the watcher thread: starts a virtual thread for the event and returns at once.
+    // The permit is taken inside that thread, so a full set of busy handlers never holds up
+    // the watcher loop.
+    void dispatch(BiConsumer<Path, WatchEvent<Path>> handler, Path watchable, WatchEvent<Path> event) {
+        watcherFunctionThreadPool.submit(() -> runBounded(handler, watchable, event));
+    }
+
+    private void runBounded(BiConsumer<Path, WatchEvent<Path>> handler, Path watchable, WatchEvent<Path> event) {
+        try {
+            handlerPermits.acquire();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return;
+        }
+        try {
+            handler.accept(watchable, event);
+        } finally {
+            handlerPermits.release();
+        }
+    }
 
     public PathWatcherService() throws Exception {
         this.watchService = FileSystems.getDefault().newWatchService();
