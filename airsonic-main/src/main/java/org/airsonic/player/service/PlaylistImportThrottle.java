@@ -39,13 +39,15 @@ import java.util.concurrent.TimeUnit;
 /**
  * Per-path debounce and bounded fan-out around the playlist folder watcher (issue #215).
  *
- * <p>Filesystem events for the same path within {@link #DEFAULT_DEBOUNCE_WINDOW_MS} are
- * coalesced into a single import task; at most {@link #DEFAULT_MAX_IN_FLIGHT} import tasks
- * run concurrently and the rest queue at the {@link Semaphore} (no carrier-thread cost).
+ * <p>Filesystem events for the same path within the debounce window are coalesced into a
+ * single import task; at most a fixed number of import tasks run concurrently and the rest
+ * queue at the {@link Semaphore} (no carrier-thread cost). Both values are read from
+ * {@link SettingsService} once, when the bean is built (#244);
+ * {@link #DEFAULT_DEBOUNCE_WINDOW_MS} and {@link #DEFAULT_MAX_IN_FLIGHT} are the defaults.
  * Import tasks run on virtual threads so they remain consistent with the project-wide
  * virtual-thread commitment; the bound comes from the semaphore, not the executor.
  *
- * <p>Bounds were chosen against {@code spring.datasource.hikari.maximum-pool-size=20}: a
+ * <p>The defaults were chosen against {@code spring.datasource.hikari.maximum-pool-size=20}: a
  * cap of 8 (= {@code min(20/2, 8)}) lets a watcher-triggered storm use at most 40% of the
  * pool, leaving the scanner, REST handlers, and scrobblers room to make progress. The 1s
  * debounce matches the SMB-rsync burst characteristics reported in #215 (NIO's
@@ -68,10 +70,16 @@ class PlaylistImportThrottle {
     private volatile boolean shuttingDown = false;
 
     @Autowired
-    PlaylistImportThrottle() {
-        this(DEFAULT_DEBOUNCE_WINDOW_MS, DEFAULT_MAX_IN_FLIGHT,
+    PlaylistImportThrottle(SettingsService settingsService) {
+        // SettingsService already holds the bound to 1..64; the floor here only makes sure a
+        // semaphore without permits, which would park every import for good, cannot be built.
+        this(settingsService.getPlaylistWatcherDebounceMs(),
+                Math.max(1, settingsService.getPlaylistWatcherConcurrency()),
                 Executors.newSingleThreadScheduledExecutor(
                         Util.getDaemonThreadfactory("playlist-watcher-debounce-")));
+        LOG.info("Playlist watcher throttle: concurrency {} ({}), debounce {} ms ({})",
+                this.maxInFlight, settingsService.isPlaylistWatcherConcurrencyConfigured() ? "configured" : "default",
+                this.debounceWindowMs, settingsService.isPlaylistWatcherDebounceMsConfigured() ? "configured" : "default");
     }
 
     // Package-private for tests: lets a fixture inject a controllable scheduler and tweak
@@ -149,6 +157,10 @@ class PlaylistImportThrottle {
 
     int maxInFlight() {
         return this.maxInFlight;
+    }
+
+    long debounceWindowMs() {
+        return this.debounceWindowMs;
     }
 
     @PreDestroy

@@ -35,6 +35,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
+import org.springframework.mock.env.MockEnvironment;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -394,5 +395,64 @@ public class SettingsServiceTestCase {
                 new MapPropertySource("migrated-properties", ImmutableMap.of("bla", "3")), migrated);
 
         assertThat(migrated).containsOnly(entry("bla2", "3"), entry("bla3", "3"));
+    }
+
+    // #244: playlist watcher throttle keys. Null leaves a key unset.
+    private static SettingsService playlistWatcherSettings(String concurrency, String debounceMs) {
+        MockEnvironment environment = new MockEnvironment();
+        if (concurrency != null) {
+            environment.setProperty("PlaylistWatcherConcurrency", concurrency);
+        }
+        if (debounceMs != null) {
+            environment.setProperty("PlaylistWatcherDebounceMs", debounceMs);
+        }
+        SettingsService service = new SettingsService();
+        service.setEnvironment(environment);
+        return service;
+    }
+
+    @Test
+    public void playlistWatcherKeys_unsetGiveTheDefaults() {
+        SettingsService service = playlistWatcherSettings(null, null);
+
+        assertEquals(8, service.getPlaylistWatcherConcurrency());
+        assertEquals(1000L, service.getPlaylistWatcherDebounceMs());
+        assertFalse(service.isPlaylistWatcherConcurrencyConfigured());
+        assertFalse(service.isPlaylistWatcherDebounceMsConfigured());
+    }
+
+    @Test
+    public void playlistWatcherKeys_configuredValuesAreUsed() {
+        SettingsService service = playlistWatcherSettings("2", "250");
+
+        assertEquals(2, service.getPlaylistWatcherConcurrency());
+        assertEquals(250L, service.getPlaylistWatcherDebounceMs());
+        assertTrue(service.isPlaylistWatcherConcurrencyConfigured());
+        assertTrue(service.isPlaylistWatcherDebounceMsConfigured());
+    }
+
+    @Test
+    public void playlistWatcherKeys_outOfRangeValuesAreClamped() {
+        SettingsService low = playlistWatcherSettings("0", "-1");
+        assertEquals(1, low.getPlaylistWatcherConcurrency());
+        assertEquals(0L, low.getPlaylistWatcherDebounceMs());
+
+        SettingsService high = playlistWatcherSettings("65", "60001");
+        assertEquals(64, high.getPlaylistWatcherConcurrency());
+        assertEquals(60000L, high.getPlaylistWatcherDebounceMs());
+
+        SettingsService edges = playlistWatcherSettings("64", "0");
+        assertEquals(64, edges.getPlaylistWatcherConcurrency());
+        assertEquals(0L, edges.getPlaylistWatcherDebounceMs());
+    }
+
+    @Test
+    public void playlistWatcherKeys_nonNumericValuesGiveTheDefaults() {
+        SettingsService service = playlistWatcherSettings("many", "1.5");
+
+        assertEquals(8, service.getPlaylistWatcherConcurrency());
+        assertEquals(1000L, service.getPlaylistWatcherDebounceMs());
+        assertFalse(service.isPlaylistWatcherConcurrencyConfigured());
+        assertFalse(service.isPlaylistWatcherDebounceMsConfigured());
     }
 }

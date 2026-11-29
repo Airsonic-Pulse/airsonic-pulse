@@ -152,3 +152,36 @@ MediaScannerParallelism is deprecated. Please use this option instead.
 | configurable by | Java options, environment variables, airsonic.properties |
 | environment variable | AIRSONIC_SCAN_PARALLELISM |
 | airsonic.properties | AIRSONIC_SCAN_PARALLELISM |
+
+## PlaylistWatcherConcurrency
+
+The number of playlist files that the playlist folder watcher imports at the same time. Further changed files wait their turn; none is skipped.
+Each running import holds a database connection, so keep this value well below the size of the database connection pool (`spring.datasource.hikari.maximum-pool-size`, default 20). The default of 8 leaves more than half of the default pool to scanning, the API and the web interface. Raise it only together with a larger pool, and lower it when the pool is smaller.
+A value outside 1 to 64 is brought back into that range, and a value that is not a number is replaced by the default; either case is reported in the log at startup. A change takes effect after a restart.
+
+| item | description |
+| --- | --- |
+| type | integer |
+| default | 8 |
+| range | 1 to 64 |
+| example | PlaylistWatcherConcurrency=4 |
+| configurable by | Java options, environment variables, airsonic.properties |
+| environment variable | PLAYLISTWATCHERCONCURRENCY |
+| airsonic.properties | PlaylistWatcherConcurrency |
+
+
+## PlaylistWatcherDebounceMs
+
+The time in milliseconds that a file in the playlist folder has to stay unchanged before the watcher imports it. Changes to the same file within this time lead to one import.
+A longer time suits slow copies, for example over a network share, where a file is written in several steps; 0 imports on every change. Together with PlaylistWatcherConcurrency this decides how much of the database connection pool a large copy into the playlist folder can occupy.
+A value outside 0 to 60000 is brought back into that range, and a value that is not a number is replaced by the default; either case is reported in the log at startup. A change takes effect after a restart.
+
+| item | description |
+| --- | --- |
+| type | integer |
+| default | 1000 |
+| range | 0 to 60000 |
+| example | PlaylistWatcherDebounceMs=2500 |
+| configurable by | Java options, environment variables, airsonic.properties |
+| environment variable | PLAYLISTWATCHERDEBOUNCEMS |
+| airsonic.properties | PlaylistWatcherDebounceMs |

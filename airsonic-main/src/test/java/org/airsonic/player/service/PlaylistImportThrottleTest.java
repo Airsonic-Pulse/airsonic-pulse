@@ -33,6 +33,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Behavior test for {@link PlaylistImportThrottle} (issue #215). Drives the throttle
@@ -230,4 +232,19 @@ class PlaylistImportThrottleTest {
                 "fresh throttle reports nothing pending");
     }
 
+    // #244: the bean constructor takes both values from SettingsService
+    @Test
+    void beanConstructor_readsConcurrencyAndDebounceFromSettings() {
+        SettingsService settingsService = mock(SettingsService.class);
+        when(settingsService.getPlaylistWatcherConcurrency()).thenReturn(2);
+        when(settingsService.getPlaylistWatcherDebounceMs()).thenReturn(250L);
+
+        PlaylistImportThrottle fromSettings = new PlaylistImportThrottle(settingsService);
+        try {
+            assertEquals(2, fromSettings.maxInFlight());
+            assertEquals(250L, fromSettings.debounceWindowMs());
+        } finally {
+            fromSettings.shutdown();
+        }
+    }
 }

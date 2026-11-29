@@ -91,6 +91,13 @@ public class SettingsService {
     // and a startup property all meet in one place.
     private static final String KEY_SCAN_TIMEOUT_SECONDS = "airsonic.scan.timeout";
     private static final String KEY_FULL_SCAN_TIMEOUT_SECONDS = "airsonic.scan.fullTimeout";
+    // Read once, when the playlist watcher throttle is built (#244); no settings-page field.
+    private static final String KEY_PLAYLIST_WATCHER_CONCURRENCY = "PlaylistWatcherConcurrency";
+    private static final String KEY_PLAYLIST_WATCHER_DEBOUNCE_MS = "PlaylistWatcherDebounceMs";
+    private static final int MIN_PLAYLIST_WATCHER_CONCURRENCY = 1;
+    private static final int MAX_PLAYLIST_WATCHER_CONCURRENCY = 64;
+    private static final long MIN_PLAYLIST_WATCHER_DEBOUNCE_MS = 0L;
+    private static final long MAX_PLAYLIST_WATCHER_DEBOUNCE_MS = 60000L;
     private static final String KEY_CLEAR_FULL_SCAN_SETTING_AFTER_SCAN = "ClearFullScanSettingAfterScan";
     private static final String KEY_TRANSCODE_ESTIMATE_TIME_PADDING = "TranscodeEstimateTimePadding";
     private static final String KEY_TRANSCODE_ESTIMATE_BYTE_PADDING = "TranscodeEstimateBytePadding";
@@ -909,6 +916,68 @@ public class SettingsService {
             return Integer.valueOf(raw);
         } catch (NumberFormatException e) {
             return null;
+        }
+    }
+
+    /**
+     * Playlist imports the folder watcher may run at the same time: the configured value held
+     * to 1..64, or the default of 8 when the key is unset or not a number.
+     */
+    public int getPlaylistWatcherConcurrency() {
+        return (int) getBoundedSetting(KEY_PLAYLIST_WATCHER_CONCURRENCY, PlaylistImportThrottle.DEFAULT_MAX_IN_FLIGHT,
+                MIN_PLAYLIST_WATCHER_CONCURRENCY, MAX_PLAYLIST_WATCHER_CONCURRENCY);
+    }
+
+    public boolean isPlaylistWatcherConcurrencyConfigured() {
+        return isWholeNumberSetting(KEY_PLAYLIST_WATCHER_CONCURRENCY);
+    }
+
+    /**
+     * Quiet period in milliseconds before the folder watcher imports a changed playlist: the
+     * configured value held to 0..60000, or the default of 1000 when the key is unset or not a
+     * number.
+     */
+    public long getPlaylistWatcherDebounceMs() {
+        return getBoundedSetting(KEY_PLAYLIST_WATCHER_DEBOUNCE_MS, PlaylistImportThrottle.DEFAULT_DEBOUNCE_WINDOW_MS,
+                MIN_PLAYLIST_WATCHER_DEBOUNCE_MS, MAX_PLAYLIST_WATCHER_DEBOUNCE_MS);
+    }
+
+    public boolean isPlaylistWatcherDebounceMsConfigured() {
+        return isWholeNumberSetting(KEY_PLAYLIST_WATCHER_DEBOUNCE_MS);
+    }
+
+    // The effective value is cached, so a value that had to be corrected is reported once.
+    private long getBoundedSetting(String key, long defaultValue, long min, long max) {
+        return (long) derivativeSettingsCache.computeIfAbsent(key, k -> {
+            String raw = getString(k, null);
+            if (raw == null || raw.isBlank()) {
+                return defaultValue;
+            }
+            long configured;
+            try {
+                configured = Long.parseLong(raw.trim());
+            } catch (NumberFormatException e) {
+                LOG.warn("{} is set to '{}', which is not a whole number; using the default {}", k, raw, defaultValue);
+                return defaultValue;
+            }
+            long effective = Math.max(min, Math.min(max, configured));
+            if (effective != configured) {
+                LOG.warn("{} is set to {}, outside the range {} to {}; using {}", k, configured, min, max, effective);
+            }
+            return effective;
+        });
+    }
+
+    private boolean isWholeNumberSetting(String key) {
+        String raw = getString(key, null);
+        if (raw == null || raw.isBlank()) {
+            return false;
+        }
+        try {
+            Long.parseLong(raw.trim());
+            return true;
+        } catch (NumberFormatException e) {
+            return false;
         }
     }
 
