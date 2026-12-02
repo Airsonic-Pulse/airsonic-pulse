@@ -153,7 +153,7 @@ Release notes for every version are on the [Releases page](https://github.com/Ai
 | 13.0.x | Released          | Java 21 only (Java 17 support dropped), virtual threads.                                                            |
 | 13.1.x | Released          | Subsonic API refactor, first part of the OpenSubsonic API.                                                          |
 | 13.2.x | Released          | OpenSubsonic API continued, user-reported bug fixes.                                                                |
-| 13.3.x | Release candidate | Hardening, bug fixes, security updates of dependencies.                                                             |
+| 13.3.x | Released          | Hardening, bug fixes, security updates of dependencies.                                                             |
 | 13.4.x | In development    | Backend work: scanning, the artist model, further OpenSubsonic extensions.                                          |
 | 14.x   | Planned           | Frontend modernization.                                                                                             |
 
