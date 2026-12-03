@@ -1,0 +1,6 @@
+# Configuration for actionlint (https://github.com/rhysd/actionlint).
+self-hosted-runner:
+  # Label of the project's self-hosted runners, used in runs-on next to
+  # self-hosted, linux and x64.
+  labels:
+    - repo-airsonic-pulse
