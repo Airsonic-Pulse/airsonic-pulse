@@ -66,6 +66,18 @@ You can set the user in two ways:
 - **`PUID` / `PGID` environment variables** (recommended): The entrypoint handles user creation and ownership.
 - **`--user uid:gid` flag**: Bypasses the entrypoint's user management. You must ensure the volumes are pre-owned by the specified UID/GID.
 
+Supplementary groups given to the container with `group_add` (Compose) or `--group-add` (`docker run`) are kept when the entrypoint switches to `PUID`/`PGID`. Use this when access to a folder is granted through a shared group, for example a media group that several services use:
+
+```yaml
+services:
+  airsonic:
+    environment:
+      - PUID=1300
+      - PGID=1300
+    group_add:
+      - "1600"   # GID of the shared media group on the host
+```
+
 ## Docker Compose
 
 Compose files are provided in [`install/compose/`](../../install/compose/) for three database configurations:
