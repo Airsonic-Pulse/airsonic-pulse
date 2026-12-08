@@ -34,6 +34,7 @@ Then open `http://localhost:4040` in your browser.
 |---|---|---|
 | `PUID` | `0` | User ID for the application process |
 | `PGID` | `0` | Group ID for the application process |
+| `CHOWN_MEDIA` | `false` | Set to `true` to let the container take ownership of the music, playlists and podcasts folders at every start. See [User Permissions](#user-permissions) |
 | `TZ` | `Etc/UTC` | Container timezone |
 | `AIRSONIC_PORT` | `4040` | HTTP listen port inside the container |
 | `CONTEXT_PATH` | `/` | Servlet context path |
@@ -59,12 +60,76 @@ These are the same paths used by the standalone WAR deployment, making it straig
 
 ## User Permissions
 
-By default the container runs as root (UID 0, GID 0). The entrypoint creates a user with the specified `PUID`/`PGID`, sets ownership of the data directories, and drops privileges before starting the application.
+### Which user the application runs as
+
+By default the container starts as root (UID 0, GID 0) and the application runs as root. Set `PUID` and `PGID` to run it as another user: the entrypoint creates that user and group if they do not exist, and switches to them before it starts the application.
 
 You can set the user in two ways:
 
-- **`PUID` / `PGID` environment variables** (recommended): The entrypoint handles user creation and ownership.
-- **`--user uid:gid` flag**: Bypasses the entrypoint's user management. You must ensure the volumes are pre-owned by the specified UID/GID.
+- **`PUID` / `PGID` environment variables** (recommended): the entrypoint creates the user and prepares the application's own data folder.
+- **`--user uid:gid` flag**: the container never runs as root, so the entrypoint cannot create a user or change the ownership of anything. All four folders must already be accessible to that UID and GID.
+
+### What the container does with your folders
+
+| Folder                                          | What happens at every start                                                                                          |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `/var/airsonic`                                 | Owner and group are set to `PUID:PGID`, for the folder and everything in it. This folder belongs to the application. |
+| `/var/music`, `/var/playlists`, `/var/podcasts` | Left as they are. The owner, group and permissions of your files are not changed.                                    |
+
+There is one exception. A folder that is **empty and owned by root** is handed to `PUID:PGID`. That is what a folder looks like when Docker has just created it for a new volume, so a first start works without any preparation.
+
+At every start the container checks whether the application user can read and write each of the three folders, and writes a line to the container log when it cannot, for example:
+
+```
+Folder /var/music is not writable by UID 1300 (GID 1300): saving cover art, editing tags and uploads will fail.
+```
+
+The check looks at the folder itself, not at every file inside it.
+
+### What the application needs
+
+| Folder           | Read access                            | Write access                                                |
+| ---------------- | -------------------------------------- | ----------------------------------------------------------- |
+| `/var/music`     | Scanning the library and playing music | Only for saving cover art, editing tags and uploading files |
+| `/var/playlists` | Importing playlists                    | Exporting playlists                                         |
+| `/var/podcasts`  | Playing downloaded episodes            | Downloading episodes                                        |
+
+If you only want to listen to an existing library, read access to the music folder is enough.
+
+### Three ways to give the application access
+
+**1. Run the application as the owner of your files.** Set `PUID` and `PGID` to the user and group that own the library. This is the simplest setup when one account owns everything.
+
+**2. Share the files through a group.** Keep your own owner, give a group access, and add that group to the container with `group_add` (Compose) or `--group-add` (`docker run`). The application keeps those groups when it switches to `PUID`/`PGID`. This fits a library that several services use:
+
+```yaml
+services:
+  airsonic:
+    environment:
+      - PUID=1300
+      - PGID=1300
+    group_add:
+      - "1600"   # GID of the shared media group on the host
+```
+
+The files need matching group permissions on the host: read for listening, write for the features in the table above.
+
+**3. Let the container take ownership.** Set `CHOWN_MEDIA=true`. At every start the container then sets the owner and group of the music, playlists and podcasts folders, and of every file in them, to `PUID:PGID`. Be aware of what this does:
+
+- It changes your files on the host, not only inside the container.
+- Other users and services that had access through the previous owner or group can lose it.
+- On a large library it slows down every start.
+
+Use it only when this container is the only thing that works with those folders. It is ignored when the application runs as root or when the container is started with `--user`.
+
+### Upgrading from 13.3.0 or earlier
+
+Up to 13.3.0 the container set the owner and group of all four folders to `PUID:PGID` at every start, including every file in the music library. From 13.4.0 it only does that for `/var/airsonic`.
+
+- **If the container already ran with your current `PUID` and `PGID`,** your files already belong to that user and nothing changes.
+- **Files added later by another user or program keep their owner.** Earlier versions changed them at the next restart. If saving cover art or uploading into such a folder now fails with "access denied", correct the ownership once on the host, or use one of the three setups above.
+- **Ownership that earlier versions changed is not changed back.** If you ran the container as root, files in your library may be owned by root on the host.
+- **To keep the old behaviour,** set `CHOWN_MEDIA=true`.
 
 ## Docker Compose
 

@@ -23,7 +23,7 @@ LABEL description="Airsonic-Pulse is a free, web-based media streamer, providing
       org.opencontainers.image.version=${VERSION} \
       org.opencontainers.image.revision=${REVISION}
 
-ENV AIRSONIC_PORT=4040 AIRSONIC_DIR=/var CONTEXT_PATH=/ UPNP_PORT=4041 PUID=0 PGID=0
+ENV AIRSONIC_PORT=4040 AIRSONIC_DIR=/var CONTEXT_PATH=/ UPNP_PORT=4041 PUID=0 PGID=0 CHOWN_MEDIA=false
 
 WORKDIR $AIRSONIC_DIR
 
