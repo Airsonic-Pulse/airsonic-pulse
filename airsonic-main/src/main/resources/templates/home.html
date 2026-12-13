@@ -56,11 +56,11 @@
      th:utext="${model.welcomeMessage}"
 ></div>
 <th:block th:each="album, loopStatus : ${model.albums}">
-    <div class="albumThumb">
+    <div class="albumThumb" th:with="thirdCaption=${@mediaFileService.calcAlbumThirdCaption(album,#locale)}">
         <th:block th:replace="~{coverArt:: art(albumId=${album.id},
             caption1=${album.albumTitle},
             caption2=${album.artist},
-            caption3=${@mediaFileService.calcAlbumThirdCaption(album,#locale)},
+            caption3=${thirdCaption},
             captionCount=3,
             hideOverflow =${true},
             appearAfter=${loopStatus.count * 30},
