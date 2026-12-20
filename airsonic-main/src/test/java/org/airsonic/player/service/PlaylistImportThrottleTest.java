@@ -50,6 +50,9 @@ class PlaylistImportThrottleTest {
     // a loaded CI runner. The debounce itself is DEBOUNCE_MS; the wall-clock budget for
     // a single submit to complete is DEBOUNCE_MS + this constant.
     private static final long DELIVERY_HEADROOM_MS = 1500L;
+    // Upper limit for a wait on the in-flight count. A wait ends as soon as the count is
+    // there, so this only bounds how long a failing run takes.
+    private static final long WAIT_DEADLINE_MS = 5000L;
 
     private ScheduledExecutorService scheduler;
     private PlaylistImportThrottle throttle;
@@ -129,7 +132,9 @@ class PlaylistImportThrottleTest {
 
         // Wait for the first MAX_IN_FLIGHT tasks to actually be running (i.e. holding
         // permits and parked on `release`). The rest must be parked on semaphore.acquire().
-        Thread.sleep(DEBOUNCE_MS + DELIVERY_HEADROOM_MS);
+        // Nothing can finish before `release` opens, so once the count has reached the
+        // bound it stays there; a count above the bound is caught through observedMax.
+        awaitInFlight(MAX_IN_FLIGHT, DEBOUNCE_MS + WAIT_DEADLINE_MS);
         assertEquals(MAX_IN_FLIGHT, this.throttle.currentInFlight(),
                 "in-flight count should equal the bound while tasks are held");
 
@@ -141,8 +146,23 @@ class PlaylistImportThrottleTest {
                 "All submitted tasks should eventually finish");
         assertTrue(observedMax.get() <= MAX_IN_FLIGHT,
                 "in-flight tasks never exceeded the bound (saw " + observedMax.get() + ")");
+        // A task counts `finished` down as its last statement; the throttle returns the
+        // permit only after the task has returned, so the count may lag behind the latch.
+        awaitInFlight(0, WAIT_DEADLINE_MS);
         assertEquals(0, this.throttle.currentInFlight(),
                 "all permits returned after tasks finish");
+    }
+
+    /**
+     * Waits until the throttle reports {@code expected} tasks in flight or the deadline
+     * passes. It asserts nothing: the caller asserts on the count afterwards, so a count
+     * that never arrives fails there with the caller's message.
+     */
+    private void awaitInFlight(int expected, long deadlineMs) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(deadlineMs);
+        while (this.throttle.currentInFlight() != expected && System.nanoTime() < deadline) {
+            Thread.sleep(10L);
+        }
     }
 
     @Test
