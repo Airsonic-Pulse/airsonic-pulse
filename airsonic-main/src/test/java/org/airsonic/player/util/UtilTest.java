@@ -4,6 +4,7 @@ package org.airsonic.player.util;
 import org.airsonic.player.domain.MediaLibraryStatistics;
 import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -103,5 +104,52 @@ public class UtilTest {
         // still a view: a change to an element of the backing list shows through
         source.set(1, "B");
         assertEquals(List.of("B", "c", "d"), window);
+    }
+
+    private static MockHttpServletRequest requestFor(String path, String queryString) {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+        request.setServerName("music.example.org");
+        request.setQueryString(queryString);
+        return request;
+    }
+
+    // an API key in the query string is a credential like p, t and s (#461)
+    @Test
+    public void anonymizedUrlHidesTheApiKey() {
+        String url = Util.getAnonymizedURLForRequest(
+                requestFor("/rest/stream", "id=42&apiKey=ap_secretKeyValue&c=client"));
+
+        assertFalse(url.contains("ap_secretKeyValue"), url);
+        assertTrue(url.contains("apiKey=<hidden>"), url);
+    }
+
+    // the token of a share, stream or cover art link gives access to what it was issued for
+    @Test
+    public void anonymizedUrlHidesTheJwt() {
+        String url = Util.getAnonymizedURLForRequest(
+                requestFor("/ext/stream", "id=42&jwt=eyJhbGciOi.secretTokenValue.sig"));
+
+        assertFalse(url.contains("secretTokenValue"), url);
+        assertTrue(url.contains("jwt=<hidden>"), url);
+    }
+
+    @Test
+    public void anonymizedUrlLeavesOrdinaryParametersAlone() {
+        String url = Util.getAnonymizedURLForRequest(
+                requestFor("/rest/stream", "id=42&u=someone&p=secretPassword&t=secretToken&s=secretSalt&apiKey=k&jwt=j&maxBitRate=128"));
+
+        assertTrue(url.contains("id=42"), url);
+        assertTrue(url.contains("maxBitRate=128"), url);
+        assertTrue(url.startsWith("http://music.example.org/rest/stream?"), url);
+        // the four that were hidden before still are
+        assertFalse(url.contains("someone"), url);
+        assertFalse(url.contains("secretPassword"), url);
+        assertFalse(url.contains("secretToken"), url);
+        assertFalse(url.contains("secretSalt"), url);
+    }
+
+    @Test
+    public void anonymizedUrlWorksWithoutQueryString() {
+        assertEquals("http://music.example.org/rest/ping", Util.getAnonymizedURLForRequest(requestFor("/rest/ping", null)));
     }
 }

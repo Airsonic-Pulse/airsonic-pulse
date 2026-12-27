@@ -20,14 +20,17 @@ package org.airsonic.player.controller;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.context.request.ServletWebRequest;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -37,10 +40,12 @@ import java.util.Map.Entry;
 /**
  * Centralized exception handling for the Subsonic REST API controllers.
  * <p>
- * Catches {@link SubsonicRESTController.APIException} and
- * {@link MissingServletRequestParameterException} thrown from any of the Subsonic
- * domain controllers, and serializes the error as a Subsonic JAXB envelope via
- * {@link JAXBWriter}.
+ * Catches {@link SubsonicRESTController.APIException} and the exceptions a request that
+ * cannot be bound raises ({@link MissingServletRequestParameterException},
+ * {@link TypeMismatchException}, {@link ServletRequestBindingException}) from any of the
+ * Subsonic domain controllers, and serializes the error as a Subsonic JAXB envelope via
+ * {@link JAXBWriter}. Without a handler here the framework answers those itself, with
+ * HTTP 400 and its own error body instead of a Subsonic response.
  * <p>
  * Scoped via {@code assignableTypes} to the explicit list of Subsonic controllers
  * so it does not intercept exceptions from non-Subsonic controllers.
@@ -67,6 +72,8 @@ public class SubsonicApiExceptionAdvice {
 
     private static final Logger LOG = LoggerFactory.getLogger(SubsonicApiExceptionAdvice.class);
 
+    private static final String INVALID_PARAM_MESSAGE = "A request parameter has an invalid value";
+
     @Autowired
     private JAXBWriter jaxbWriter;
 
@@ -92,5 +99,38 @@ public class SubsonicApiExceptionAdvice {
         jaxbWriter.writeErrorResponse(request, response,
                 SubsonicRESTController.ErrorCode.MISSING_PARAMETER,
                 "Required param (" + exception.getParameterName() + ") is missing");
+    }
+
+    /**
+     * A value the framework could not convert to the declared parameter type, for example
+     * text where a number is expected. The message names the parameter when the exception
+     * carries its name and never repeats the submitted value.
+     */
+    @ExceptionHandler(TypeMismatchException.class)
+    public void handleTypeMismatch(HttpServletRequest request,
+                                   HttpServletResponse response,
+                                   TypeMismatchException exception) {
+        String name = exception instanceof MethodArgumentTypeMismatchException mismatch
+                ? mismatch.getName()
+                : exception.getPropertyName();
+        LOG.debug("Invalid value for a REST parameter", exception);
+        jaxbWriter.writeErrorResponse(request, response,
+                SubsonicRESTController.ErrorCode.GENERIC,
+                name == null || name.isBlank() ? INVALID_PARAM_MESSAGE : "Invalid value for param (" + name + ")");
+    }
+
+    /**
+     * Any other binding failure, mainly a value a handler parses itself through
+     * {@code ServletRequestUtils} and that is not a number. The exception does not expose
+     * the parameter name and its text quotes the submitted value, so the message is fixed.
+     * A missing parameter does not arrive here: its own handler above is more specific.
+     */
+    @ExceptionHandler(ServletRequestBindingException.class)
+    public void handleRequestBinding(HttpServletRequest request,
+                                     HttpServletResponse response,
+                                     ServletRequestBindingException exception) {
+        LOG.debug("Invalid REST request", exception);
+        jaxbWriter.writeErrorResponse(request, response,
+                SubsonicRESTController.ErrorCode.GENERIC, INVALID_PARAM_MESSAGE);
     }
 }

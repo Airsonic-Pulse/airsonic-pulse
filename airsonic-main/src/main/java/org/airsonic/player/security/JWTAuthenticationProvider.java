@@ -6,6 +6,7 @@ import com.auth0.jwt.interfaces.DecodedJWT;
 import com.google.common.collect.MapDifference;
 import com.google.common.collect.Maps;
 import org.airsonic.player.service.JWTSecurityService;
+import org.airsonic.player.util.Util;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,8 +60,9 @@ public class JWTAuthenticationProvider implements AuthenticationProvider {
         Claim path = token.getClaim(JWTSecurityService.CLAIM_PATH);
 
         if (!roughlyEqual(path.asString(), authentication.getRequestedPath())) {
-            throw new InsufficientAuthenticationException("Credentials not valid for path " + authentication
-                    .getRequestedPath() + ". They are valid for " + path.asString());
+            // the requested path carries the token itself: never repeat it
+            throw new InsufficientAuthenticationException("Credentials not valid for path "
+                    + withoutToken(authentication.getRequestedPath()) + ". They are valid for " + path.asString());
         }
 
         List<VerificationCheck> moreChecks = additionalChecks.get(UriComponentsBuilder.fromUriString(authentication.getRequestedPath()).build().getPath());
@@ -77,8 +79,22 @@ public class JWTAuthenticationProvider implements AuthenticationProvider {
             new SimpleGrantedAuthority("IS_AUTHENTICATED_FULLY"),
             new SimpleGrantedAuthority("ROLE_TEMP"));
 
+    /**
+     * The requested path as it may be logged or put into a message: the path a client asked
+     * for carries the token itself. A path that cannot be parsed is not repeated at all.
+     */
+    private static String withoutToken(String requestedPath) {
+        try {
+            return Util.getAnonymizedURL(requestedPath);
+        } catch (RuntimeException e) {
+            return "<unparsable>";
+        }
+    }
+
     private static boolean roughlyEqual(String expectedRaw, String requestedPathRaw) {
-        LOG.debug("Comparing expected [{}] vs requested [{}]", expectedRaw, requestedPathRaw);
+        if (LOG.isDebugEnabled()) {
+            LOG.debug("Comparing expected [{}] vs requested [{}]", expectedRaw, withoutToken(requestedPathRaw));
+        }
         if (StringUtils.isEmpty(expectedRaw)) {
             LOG.debug("False: empty expected");
             return false;
@@ -112,7 +128,11 @@ public class JWTAuthenticationProvider implements AuthenticationProvider {
                 return true;
             }
 
-            LOG.debug("False: expected query params [{}] do not match requested query params [{}]", expected.getQueryParams(), requested.getQueryParams());
+            if (LOG.isDebugEnabled()) {
+                LOG.debug("False: expected query params [{}] do not match requested query params [{}]",
+                        expected.getQueryParams(),
+                        UriComponentsBuilder.fromUriString(withoutToken(requestedPathRaw)).build().getQueryParams());
+            }
             return false;
 
         } catch (Exception e) {

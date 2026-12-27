@@ -13,9 +13,10 @@
     </h1>
 
     <p th:with="issueTrackerUrl=${@versionService.getIssueTrackerUrl()}">
-        Airsonic encountered an internal error. You can report this error in the
+        Airsonic-Pulse encountered an internal error. You can report this error in the
         <a th:href="${issueTrackerUrl}" target="_blank" rel="noopener noreferrer">GitHub Issue</a>.
-        Please include the information below.
+        Please describe what you were doing when it happened. The administrator of this server
+        finds the details in the server log.
     </p>
 
     <div class="back"><a href="javascript:history.go(-1)" th:text="${#messages.msg('common.back')}"></a></div>
@@ -41,10 +42,7 @@
             <td class="ruleTableHeader">Time</td>
             <td class="ruleTableCell" th:text="${timestamp}"></td>
         </tr>
-        <tr>
-            <td class="ruleTableHeader">Exception</td>
-            <td class="ruleTableCell" th:text="${exception}"></td>
-        </tr>
+        <th:block th:if="${adminRole}">
         <tr>
             <td class="ruleTableHeader">Java version</td>
             <td class="ruleTableCell"
@@ -61,12 +59,7 @@
                 th:text="|Used ${@runtimeService.getUsedMemory()/1024/1024} of ${@runtimeService.getTotalMemory()/1024/1024} MB|">
             </td>
         </tr>
-        <tr>
-            <td class="ruleTableHeader" style="vertical-align:top;">Stack trace</td>
-            <td class="ruleTableCell" style="white-space:pre">
-                <pre th:if=${!#strings.isEmpty(trace)} th:text="${#strings.escapeXml(trace)}"></pre>
-            </td>
-        </tr>
+        </th:block>
     </table>
 
 </body>

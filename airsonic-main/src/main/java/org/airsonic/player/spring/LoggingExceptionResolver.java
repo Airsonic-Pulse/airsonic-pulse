@@ -3,9 +3,11 @@ package org.airsonic.player.spring;
 import org.airsonic.player.util.Util;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
+import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.servlet.ModelAndView;
 
@@ -28,6 +30,16 @@ public class LoggingExceptionResolver implements HandlerExceptionResolver, Order
         boolean shouldCatch = isClientAbortException(e);
         if (shouldCatch) {
             LOG.info("{}: Client unexpectedly closed connection while loading {}", request.getRemoteAddr(), Util.getAnonymizedURLForRequest(request));
+            return null;
+        }
+
+        // A request that cannot be bound (a value of the wrong type, a missing or unparsable
+        // parameter) is the client's mistake, not a server error. Whoever answers it decides
+        // what to tell the client; here it gets one line at DEBUG, without the exception text
+        // (which quotes what the client sent) and without a stack trace.
+        if (e instanceof TypeMismatchException || e instanceof ServletRequestBindingException) {
+            LOG.debug("{}: Request could not be bound ({}) while loading {}", request.getRemoteAddr(),
+                    e.getClass().getSimpleName(), Util.getAnonymizedURLForRequest(request));
             return null;
         }
 

@@ -121,8 +121,18 @@ public final class Util {
      * @return The associated anonymized URL
      */
     public static String getAnonymizedURLForRequest(HttpServletRequest request) {
+        return getAnonymizedURL(getURLForRequest(request));
+    }
 
-        String url = getURLForRequest(request);
+    /**
+     * Return the given URL with anonymized sensitive parameters. Use it wherever a URL, or a
+     * path with a query string, that came from a request is logged or put into a message.
+     *
+     * @param url A URL or a path, with or without a query string
+     * @return The same URL with the values of the sensitive parameters replaced
+     */
+    public static String getAnonymizedURL(String url) {
+
         UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(url);
         MultiValueMap<String, String> components = builder.build().getQueryParams();
 
@@ -131,6 +141,12 @@ public final class Util {
         if (components.containsKey("t")) builder.replaceQueryParam("t", URL_SENSITIVE_REPLACEMENT_STRING);  // Token
         if (components.containsKey("s")) builder.replaceQueryParam("s", URL_SENSITIVE_REPLACEMENT_STRING);  // Salt
         if (components.containsKey("u")) builder.replaceQueryParam("u", URL_SENSITIVE_REPLACEMENT_STRING);  // Username
+
+        // OpenSubsonic API key (see APIKeyRequestParameterProcessingFilter)
+        if (components.containsKey("apiKey")) builder.replaceQueryParam("apiKey", URL_SENSITIVE_REPLACEMENT_STRING);
+
+        // Token of a share, stream or cover art link (see JWTRequestParameterProcessingFilter)
+        if (components.containsKey("jwt")) builder.replaceQueryParam("jwt", URL_SENSITIVE_REPLACEMENT_STRING);
 
         return builder.build().toUriString();
     }
