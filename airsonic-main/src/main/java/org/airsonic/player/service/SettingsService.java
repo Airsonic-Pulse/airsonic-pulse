@@ -1391,12 +1391,12 @@ public class SettingsService {
     }
 
     /**
-     * Returns the "brand" name. Normally, this is just "Airsonic".
+     * Returns the "brand" name, the product name shown in page texts.
      *
      * @return The brand name.
      */
     public String getBrand() {
-        return "Airsonic";
+        return "Airsonic-Pulse";
     }
 
     public boolean isDlnaEnabled() {

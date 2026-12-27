@@ -19,7 +19,9 @@
 package org.airsonic.player.controller;
 
 import org.airsonic.player.domain.MediaFile;
+import org.airsonic.player.domain.User;
 import org.airsonic.player.service.MediaFileService;
+import org.airsonic.player.service.SecurityService;
 import org.airsonic.player.service.SettingsService;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -40,6 +42,7 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -56,9 +59,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 @SpringBootTest(properties = {
     // the test application.properties replaces the main one and leaves these out
     "spring.messages.basename=org.airsonic.player.i18n.ResourceBundle",
-    "spring.thymeleaf.servlet.produce-partial-output-while-processing=false"})
+    "spring.thymeleaf.servlet.produce-partial-output-while-processing=false",
+    // the error page must not print a stack trace even when the container supplies one
+    "server.error.include-stacktrace=always"})
 @AutoConfigureMockMvc
 class TemplateRenderTest {
+
+    private static final String NORMAL_USER = "errorPageUser";
+    private static final String TRACE_MARKER = "error-page-trace-marker-461";
 
     @TempDir
     private static Path tempAirsonicHome;
@@ -73,6 +81,9 @@ class TemplateRenderTest {
 
     @Autowired
     private SettingsService settingsService;
+
+    @Autowired
+    private SecurityService securityService;
 
     @MockitoSpyBean
     private MediaFileService mediaFileService;
@@ -102,17 +113,64 @@ class TemplateRenderTest {
 
     @Test
     @WithMockUser(username = "admin", roles = {"USER", "ADMIN"})
-    void errorPageRenders() throws Exception {
-        // what the container hands to /error for a missing page, asked for by a browser
+    void errorPage_administrator_seesSystemRowsAndNoStackTrace() throws Exception {
+        String page = renderErrorPage();
+
+        assertTrue(page.contains("Java version"), "the Java row is missing");
+        assertTrue(page.contains("Operating system"), "the operating system row is missing");
+        assertTrue(page.contains("Memory"), "the memory row is missing");
+        assertNoStackTrace(page);
+    }
+
+    @Test
+    @WithMockUser(username = NORMAL_USER, roles = {"USER"})
+    void errorPage_normalUser_seesNoSystemRowsAndNoStackTrace() throws Exception {
+        if (this.securityService.getUserByName(NORMAL_USER) == null) {
+            this.securityService.createUser(new User(NORMAL_USER, null), "secret", "created by a test");
+        }
+
+        String page = renderErrorPage();
+
+        assertNoSystemRows(page);
+        assertNoStackTrace(page);
+    }
+
+    @Test
+    void errorPage_withoutLogin_showsNoSystemRowsAndNoStackTrace() throws Exception {
+        String page = renderErrorPage();
+
+        assertNoSystemRows(page);
+        assertNoStackTrace(page);
+    }
+
+    /** What the container hands to /error after a failed request, asked for by a browser. */
+    private String renderErrorPage() throws Exception {
         MvcResult result = this.mockMvc
                 .perform(get("/error").accept(MediaType.TEXT_HTML)
-                        .requestAttr(RequestDispatcher.ERROR_STATUS_CODE, 404))
+                        .requestAttr(RequestDispatcher.ERROR_STATUS_CODE, 404)
+                        .requestAttr(RequestDispatcher.ERROR_EXCEPTION, new IllegalStateException(TRACE_MARKER)))
                 .andReturn();
 
         assertNotNull(result.getModelAndView());
         assertEquals("error", result.getModelAndView().getViewName());
         assertTrue(result.getResponse().getStatus() < 500, "status " + result.getResponse().getStatus());
-        assertTrue(result.getResponse().getContentAsString().contains("Operating system"),
-                "the error page was not rendered to the end");
+        String page = result.getResponse().getContentAsString();
+        assertTrue(page.contains("</html>"), "the error page was not rendered to the end");
+        assertTrue(page.contains("GitHub Issue"), "the link to the issue tracker is missing");
+        return page;
+    }
+
+    private static void assertNoSystemRows(String page) {
+        assertFalse(page.contains("Java version"), "the Java row is shown");
+        assertFalse(page.contains(System.getProperty("java.version")), "the Java version is shown");
+        assertFalse(page.contains("Operating system"), "the operating system row is shown");
+        assertFalse(page.contains(System.getProperty("os.name")), "the operating system name is shown");
+        assertFalse(page.contains("Memory"), "the memory row is shown");
+    }
+
+    private static void assertNoStackTrace(String page) {
+        assertFalse(page.contains("Stack trace"), "the stack trace row is shown");
+        assertFalse(page.contains(TRACE_MARKER), "the exception message is shown");
+        assertFalse(page.contains("IllegalStateException"), "the exception class is shown");
     }
 }

@@ -20,6 +20,7 @@
  */
 package org.airsonic.player.controller;
 
+import org.airsonic.player.domain.User;
 import org.airsonic.player.service.RuntimeService;
 import org.airsonic.player.service.SecurityService;
 import org.airsonic.player.service.SettingsService;
@@ -85,23 +86,30 @@ public class HelpController {
             map.put("newVersionAvailable", false);
         }
 
-        String serverInfo = request.getSession().getServletContext().getServerInfo() +
-                            ", java " + System.getProperty("java.version") +
-                            ", " + System.getProperty("os.name");
+        User user = securityService.getCurrentUser(request);
+        boolean admin = user != null && user.isAdminRole();
 
-        map.put("user", securityService.getCurrentUser(request));
+        map.put("user", user);
+        map.put("admin", admin);
         map.put("brand", settingsService.getBrand());
         map.put("localVersion", versionService.getLocalVersion());
         map.put("displayVersion", versionService.getDisplayVersion());
         map.put("buildDate", versionService.getLocalBuildDate());
         map.put("buildNumber", versionService.getLocalBuildNumber());
-        map.put("serverInfo", serverInfo);
-        map.put("usedMemory", StringUtil.formatBytes(runtimeService.getUsedMemory(), locale));
-        map.put("totalMemory", StringUtil.formatBytes(runtimeService.getTotalMemory(), locale));
-        Path logFile = Paths.get(settingsService.getLogFile());
-        List<String> latestLogEntries = getLatestLogEntries(logFile);
-        map.put("logEntries", latestLogEntries);
-        map.put("logFile", logFile);
+        if (admin) {
+            // The server details, the log and its location are for the administrator only.
+            // For anyone else the log file is not read at all.
+            String serverInfo = request.getSession().getServletContext().getServerInfo() +
+                                ", java " + System.getProperty("java.version") +
+                                ", " + System.getProperty("os.name");
+            map.put("serverInfo", serverInfo);
+            map.put("usedMemory", StringUtil.formatBytes(runtimeService.getUsedMemory(), locale));
+            map.put("totalMemory", StringUtil.formatBytes(runtimeService.getTotalMemory(), locale));
+            Path logFile = Paths.get(settingsService.getLogFile());
+            List<String> latestLogEntries = getLatestLogEntries(logFile);
+            map.put("logEntries", latestLogEntries);
+            map.put("logFile", logFile);
+        }
         map.put("projectUrl", versionService.getProjectUrl());
         map.put("issueTrackerUrl", versionService.getIssueTrackerUrl());
 

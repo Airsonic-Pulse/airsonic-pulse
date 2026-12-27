@@ -19,7 +19,7 @@
         <td class="ruleTableCell"><span th:text="|${#strings.isEmpty(model.displayVersion) ? unknownLabel : model.displayVersion} &ndash;
         ${#strings.isEmpty(model.buildDate) ? unknownLabel : #dates.format(model.buildDate)} [Commit:|"></span> <a th:href="|${model.projectUrl}/commit/${model.buildNumber}|" target="_blank" th:text="${model.buildNumber}"></a>]</td>
     </tr>
-    <tr>
+    <tr th:if="${model.admin}">
         <td class="ruleTableHeader" th:text="#{help.server.title}"></td>
         <td class="ruleTableCell" th:text="|${model.serverInfo} (${model.usedMemory} / ${model.totalMemory})|"></td>
     </tr>
@@ -30,11 +30,11 @@
         <span th:utext="#{help.license.text(${model.brand})}"></span></td></tr>
     <tr>
         <td class="ruleTableHeader" th:text="#{help.homepage.title}"></td>
-        <td class="ruleTableCell"><a target="_blank" href="https://airsonic.github.io/" rel="noopener nofererrer">Airsonic website</a></td>
+        <td class="ruleTableCell"><a target="_blank" href="https://github.com/Airsonic-Pulse/airsonic-pulse" rel="noopener noreferrer">Airsonic-Pulse on GitHub</a></td>
     </tr>
     <tr>
         <td class="ruleTableHeader" th:text="#{help.forum.title}"></td>
-        <td class="ruleTableCell"><a target="_blank" href="https://www.reddit.com/r/airsonic" rel="noopener noreferrer">Airsonic on Reddit</a></td>
+        <td class="ruleTableCell"><a target="_blank" href="https://github.com/Airsonic-Pulse/airsonic-pulse/discussions" rel="noopener noreferrer">Airsonic-Pulse discussions</a></td>
     </tr>
     <tr>
         <td class="ruleTableHeader" th:text="#{help.contact.title}"></td>
@@ -44,6 +44,7 @@
 
 <p></p>
 
+<th:block th:if="${model.admin}">
 <h2>
     <img th:src="${themes?.get('logImage') ?: 'icons/default_light/log.svg'}" alt="">
     <span style="vertical-align: middle; white-space: pre" th:text="#{help.log}"></span>
@@ -56,6 +57,7 @@
 </table>
 
 <p th:text="#{help.logfile(${model.logFile})}"> </p>
+</th:block>
 
 <div class="forward"><a th:href="@{/help}" th:text="#{common.refresh}"></a></div>
 
