@@ -30,6 +30,9 @@
         <lucene.version>10.6.1</lucene.version>
         <logback.version>1.6.8</logback.version>
         <error-prone.version>2.49.0</error-prone.version>
+        <!-- httpclient5 5.6.3 fixes GHSA-hjcp-jmpx-g3qm and needs httpcore5 5.4.x; remove both lines when Spring Boot manages a fixed pair -->
+        <httpclient5.version>5.6.3</httpclient5.version>
+        <httpcore5.version>5.4.3</httpcore5.version>
         <docker.container.repo>ghcr.io/airsonic-pulse/airsonic-pulse</docker.container.repo>
         <airsonic.project.url>https://github.com/Airsonic-Pulse/airsonic-pulse</airsonic.project.url>
     </properties>
