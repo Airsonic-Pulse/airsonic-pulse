@@ -185,6 +185,7 @@
             <td>
                 <input type="checkbox" th:field="*{showVersionOnLogin}"/>
                 <label th:for="${#ids.prev('showVersionOnLogin')}" th:text="#{generalsettings.showversiononlogin}"></label>
+                <th:block th:replace="~{helpToolTip((topic=showversiononlogin))}" />
             </td>
         </tr>
 

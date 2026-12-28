@@ -234,7 +234,7 @@ public class SettingsService {
     private static final long DEFAULT_SETTINGS_CHANGED = 0L;
     private static final boolean DEFAULT_ORGANIZE_BY_FOLDER_STRUCTURE = true;
     private static final boolean DEFAULT_SORT_ALBUMS_BY_YEAR = true;
-    private static final boolean DEFAULT_SHOW_VERSION_ON_LOGIN = true;
+    private static final boolean DEFAULT_SHOW_VERSION_ON_LOGIN = false;
     private static final boolean DEFAULT_DLNA_ENABLED = false;
     private static final String DEFAULT_DLNA_SERVER_NAME = "Airsonic";
     private static final String DEFAULT_DLNA_SERVER_ID = null;
@@ -1262,8 +1262,8 @@ public class SettingsService {
 
     /**
      * Whether the login screen displays the running version and build timestamp. Defaults to
-     * on for support and troubleshooting value; operators who prefer not to advertise the
-     * version pre-authentication can turn it off in general settings.
+     * off: the login page is open to everyone, and the version of the server is not shown to
+     * visitors who have not logged in unless an administrator turns it on in general settings.
      */
     public boolean isShowVersionOnLogin() {
         return getBoolean(KEY_SHOW_VERSION_ON_LOGIN, DEFAULT_SHOW_VERSION_ON_LOGIN);

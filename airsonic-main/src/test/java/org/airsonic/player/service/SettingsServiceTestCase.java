@@ -130,7 +130,7 @@ public class SettingsServiceTestCase {
         assertEquals("30m", settingsService.getSessionDuration());
         assertEquals(true, settingsService.getEnableCueIndexing());
         assertEquals(true, settingsService.getHideVirtualTracks());
-        assertTrue(settingsService.isShowVersionOnLogin());
+        assertFalse(settingsService.isShowVersionOnLogin());
     }
 
     @Test
@@ -159,7 +159,7 @@ public class SettingsServiceTestCase {
         settingsService.setLdapAutoShadowing(true);
         settingsService.setEnableCueIndexing(false);
         settingsService.setHideVirtualTracks(false);
-        settingsService.setShowVersionOnLogin(false);
+        settingsService.setShowVersionOnLogin(true);
 
         verifySettings(settingsService);
 
@@ -240,7 +240,7 @@ public class SettingsServiceTestCase {
         assertTrue(settingsService.isLdapAutoShadowing());
         assertFalse(settingsService.getEnableCueIndexing());
         assertFalse(settingsService.getHideVirtualTracks());
-        assertFalse(ss.isShowVersionOnLogin());
+        assertTrue(ss.isShowVersionOnLogin());
     }
 
     @Test
