@@ -141,18 +141,8 @@ public class RecoverController {
             Message message = new MimeMessage(session);
             message.setFrom(new InternetAddress(settingsService.getSmtpFrom()));
             message.setRecipients(Message.RecipientType.TO, InternetAddress.parse(email));
-            message.setSubject("Airsonic Password");
-            message.setText("""
-                    Hi there!
-
-                    You have requested to reset your Airsonic password.  Please find your new login details below.
-
-                    Username: %s
-                    Password: %s
-
-                    --
-                    Your Airsonic server
-                    airsonic.github.io/""".formatted(username, password));
+            message.setSubject(recoveryMailSubject());
+            message.setText(recoveryMailText(username, password));
             message.setSentDate(Date.from(Instant.now()));
 
             Transport trans = session.getTransport(prot);
@@ -174,4 +164,23 @@ public class RecoverController {
         }
     }
 
+
+    // The subject and body of the password recovery mail; package-private so the wording can be tested.
+    static String recoveryMailSubject() {
+        return "Airsonic-Pulse Password";
+    }
+
+    static String recoveryMailText(String username, String password) {
+        return """
+                Hi there!
+
+                You have requested to reset your Airsonic-Pulse password.  Please find your new login details below.
+
+                Username: %s
+                Password: %s
+
+                --
+                Your Airsonic-Pulse server
+                github.com/Airsonic-Pulse/airsonic-pulse""".formatted(username, password);
+    }
 }

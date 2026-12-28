@@ -143,6 +143,17 @@ class TemplateRenderTest {
         assertNoStackTrace(page);
     }
 
+    // every page takes its tab title from the shared head fragment
+    @Test
+    void pageTitleIsTheProductName() throws Exception {
+        MvcResult result = this.mockMvc.perform(get("/login")).andReturn();
+        String page = result.getResponse().getContentAsString();
+
+        assertEquals(200, result.getResponse().getStatus());
+        assertTrue(page.contains("<title>Airsonic-Pulse</title>"), "the tab title is not Airsonic-Pulse");
+        assertTrue(page.contains("content=\"Airsonic-Pulse: "), "the page description does not start with Airsonic-Pulse");
+    }
+
     /** What the container hands to /error after a failed request, asked for by a browser. */
     private String renderErrorPage() throws Exception {
         MvcResult result = this.mockMvc
