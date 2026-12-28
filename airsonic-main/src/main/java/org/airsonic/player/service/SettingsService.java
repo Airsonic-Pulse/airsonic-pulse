@@ -187,12 +187,12 @@ public class SettingsService {
     private static final String DEFAULT_COVER_ART_SOURCE = CoverArtSource.FILETAG.name();
     private static final int DEFAULT_COVER_ART_CONCURRENCY = 4;
     private static final int DEFAULT_COVER_ART_QUALITY = 90;
-    private static final String DEFAULT_WELCOME_TITLE = "Welcome to Airsonic!";
+    private static final String DEFAULT_WELCOME_TITLE = "Welcome to Airsonic-Pulse!";
     private static final String DEFAULT_WELCOME_SUBTITLE = null;
     private static final String DEFAULT_WELCOME_MESSAGE = """
-            __Welcome to Airsonic!__
+            __Welcome to Airsonic-Pulse!__
             \\\\ \\\\
-            Airsonic is a free, web-based media streamer, providing ubiquitous access to your music.\s
+            Airsonic-Pulse is a free, web-based media streamer, providing ubiquitous access to your music.\s
             \\\\ \\\\
             Use it to share your music with friends, or to listen to your own music while at work. You can stream to multiple players simultaneously, for instance to one player in your kitchen and another in your living room.
             \\\\ \\\\
@@ -516,7 +516,7 @@ public class SettingsService {
             }
         } catch (IOException x) {
             LOG.error("Failed to resolve list of themes.", x);
-            list.add(new Theme("default", "Airsonic default"));
+            list.add(new Theme("default", "Airsonic-Pulse default"));
         }
         return list.toArray(new Theme[0]);
     }

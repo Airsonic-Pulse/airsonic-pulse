@@ -102,6 +102,16 @@ public class SettingsServiceTestCase {
     }
 
     @Test
+    public void defaultWelcomeTextsNameTheProduct() {
+        assertEquals("Welcome to Airsonic-Pulse!", settingsService.getWelcomeTitle());
+
+        String message = settingsService.getWelcomeMessage();
+        assertTrue(message.contains("__Welcome to Airsonic-Pulse!__"), message);
+        assertTrue(message.contains("Airsonic-Pulse is a free, web-based media streamer"), message);
+        assertFalse(message.replace("Airsonic-Pulse", "").contains("Airsonic"), message);
+    }
+
+    @Test
     public void testDefaultValues() {
         assertEquals("en", settingsService.getLocale().getLanguage());
         assertEquals(1, settingsService.getIndexCreationInterval());

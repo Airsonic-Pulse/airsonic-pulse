@@ -7,7 +7,7 @@ PARAMETERS
 -->
 
 <div th:id="|placeholder-${topic}|" style="display:none">
-    <div style="font-weight:bold;" th:text="#{helppopup.__${topic}__.title(${'Airsonic'})}"></div>
-    <div th:utext="#{helppopup.__${topic}__.text(${'Airsonic'})}"></div>
+    <div style="font-weight:bold;" th:text="#{helppopup.__${topic}__.title(${'Airsonic-Pulse'})}"></div>
+    <div th:utext="#{helppopup.__${topic}__.text(${'Airsonic-Pulse'})}"></div>
 </div>
 <img th:src="@{|/${themes?.get('helpPopupImage') ?: 'icons/default_light/help.svg'}|}" th:alt="#{common.help}" th:title="#{common.help}" th:data-tip-id="|placeholder-${topic}|" onmouseover="TagToTip(this.getAttribute('data-tip-id'), BALLOON, true, ABOVE, true, OFFSETX, -17, PADDING, 8, WIDTH, -240, CLICKSTICKY, true, CLICKCLOSE, true)" onmouseout="UnTip()"/>
