@@ -57,7 +57,7 @@ import static org.mockito.Mockito.when;
  * Unit tests for the apiKey filter — fast, no Spring context. The downgrade-attack prevention
  * (apiKey + any legacy param → 43) is the security core; the rest enforces transport precedence
  * (Bearer wins), the absent-key pass-through (legacy stays untouched), and the failure mapping
- * (invalid key → 40).
+ * (invalid key → 44).
  */
 @ExtendWith(MockitoExtension.class)
 class APIKeyRequestParameterProcessingFilterTest {
@@ -238,7 +238,7 @@ class APIKeyRequestParameterProcessingFilterTest {
     }
 
     @Test
-    void doFilter_invalidKey_returns40() throws Exception {
+    void doFilter_invalidKey_returns44() throws Exception {
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/rest/ping");
         req.setParameter("apiKey", "ap_invalid");
         MockHttpServletResponse res = new MockHttpServletResponse();
@@ -249,8 +249,8 @@ class APIKeyRequestParameterProcessingFilterTest {
         filter.doFilter(req, res, chain);
 
         verify(jaxbWriter).writeErrorResponse(any(), any(),
-                eq(ErrorCode.NOT_AUTHENTICATED),
-                eq(ErrorCode.NOT_AUTHENTICATED.getMessage()));
+                eq(ErrorCode.INVALID_API_KEY),
+                eq(ErrorCode.INVALID_API_KEY.getMessage()));
         assertNull(chain.getRequest(), "the chain must be stopped on failure so legacy doesn't run");
         assertNull(SecurityContextHolder.getContext().getAuthentication());
     }

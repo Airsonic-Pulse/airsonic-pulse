@@ -119,11 +119,12 @@ public class APIKeyRequestParameterProcessingFilter implements Filter {
         try {
             authResult = authenticationManager.authenticate(new APIKeyAuthenticationToken(null, rawKey));
         } catch (AuthenticationException failed) {
-            // No raw key, no key_hash, no internal state in the response. Same error code 40
-            // legacy auth produces so clients see a uniform "wrong credentials" outcome.
+            // No raw key, no key_hash, no internal state in the response. Every rejected key
+            // gets the code OpenSubsonic defines for it, 44, with one message: the answer does
+            // not say whether the key is unknown, disabled or expired.
             SecurityContextHolder.clearContext();
             jaxbWriter.writeErrorResponse(request, response,
-                    ErrorCode.NOT_AUTHENTICATED, ErrorCode.NOT_AUTHENTICATED.getMessage());
+                    ErrorCode.INVALID_API_KEY, ErrorCode.INVALID_API_KEY.getMessage());
             return;
         }
 
