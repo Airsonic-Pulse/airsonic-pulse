@@ -79,14 +79,6 @@ class PageRenderSweepTest {
 
     static {
         EXCLUDED.put("/error", "answers 500 by design when requested directly; TemplateRenderTest renders it with a status");
-        EXCLUDED.put("/coverArtJsp", "fails independently of Thymeleaf 3.1.5, reported: the controller parses the coverArtSize parameter without a check");
-        EXCLUDED.put("/coverArtJsp.view", "fails independently of Thymeleaf 3.1.5, reported: the controller parses the coverArtSize parameter without a check");
-        EXCLUDED.put("/ratingJsp", "fails independently of Thymeleaf 3.1.5, reported: the controller parses the rating parameter without a check");
-        EXCLUDED.put("/ratingJsp.view", "fails independently of Thymeleaf 3.1.5, reported: the controller parses the rating parameter without a check");
-        EXCLUDED.put("/sonoslink", "fails independently of Thymeleaf 3.1.5, reported: the controller puts a missing linkCode into Map.of");
-        EXCLUDED.put("/sonoslink.view", "fails independently of Thymeleaf 3.1.5, reported: the controller puts a missing linkCode into Map.of");
-        EXCLUDED.put("/more", "fails independently of Thymeleaf 3.1.5, reported: the controller resolves the upload folder from the first music folder and there is none");
-        EXCLUDED.put("/more.view", "fails independently of Thymeleaf 3.1.5, reported: the controller resolves the upload folder from the first music folder and there is none");
     }
 
     @TempDir

@@ -102,6 +102,8 @@ public class StreamController {
     @Autowired
     private MediaFileService mediaFileService;
     @Autowired
+    private JAXBWriter jaxbWriter;
+    @Autowired
     private SearchService searchService;
 
     @GetMapping
@@ -156,7 +158,15 @@ public class StreamController {
         // content via the playlist branch and don't need `id` to resolve).
         if (file == null && id.isPresent() && !isPodcast) {
             LOG.warn("Stream request for non-existent media ID: {}", id.get());
-            swr.getResponse().sendError(HttpServletResponse.SC_NOT_FOUND, "Media not found");
+            answerMediaNotFound(swr);
+            return null;
+        }
+
+        // A folder or an album cannot be streamed. Answer as for an id that does not exist
+        // instead of failing while the response body is being written.
+        if (file != null && id.isPresent() && !isPodcast && file.isDirectory()) {
+            LOG.warn("Stream request for a media ID that is not a file: {}", id.get());
+            answerMediaNotFound(swr);
             return null;
         }
 
@@ -302,6 +312,22 @@ public class StreamController {
         headers.setContentType(MediaType.parseMediaType(StringUtil.getMimeType(suffix, sonos)));
 
         return ResponseEntity.ok().headers(headers).body(resource);
+    }
+
+    /**
+     * The requested media does not exist or cannot be streamed. A client of the REST API gets
+     * the error response of that protocol (code 70, in the format it asked for); every other
+     * caller gets a plain 404.
+     */
+    private void answerMediaNotFound(ServletWebRequest swr) throws IOException {
+        HttpServletRequest request = swr.getRequest();
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        if (path.startsWith("/rest/")) {
+            this.jaxbWriter.writeErrorResponse(request, swr.getResponse(),
+                    SubsonicRESTController.ErrorCode.NOT_FOUND, SubsonicRESTController.ErrorCode.NOT_FOUND.getMessage());
+        } else {
+            swr.getResponse().sendError(HttpServletResponse.SC_NOT_FOUND, "Media not found");
+        }
     }
 
     @ExceptionHandler(AsyncRequestNotUsableException.class)
