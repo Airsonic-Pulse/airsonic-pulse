@@ -2,7 +2,7 @@
 
 ## Requirements
  
-- Java 21 for the WAR methods. A JRE is enough; a JDK also works. The Docker image bundles its own runtime.
+- Java 21 for the WAR methods. A JRE is enough; a JDK also works. The Docker image bundles its own runtime. See [requirements](./requirements.md) for the supported Java versions and servlet containers.
 - A data directory for Airsonic-Pulse (config, database, logs, cover art). Defaults: `/var/airsonic` on Linux, `C:\Airsonic` on Windows. Docker uses `/var/airsonic` inside the container.
 
 ## Choose an installation method
