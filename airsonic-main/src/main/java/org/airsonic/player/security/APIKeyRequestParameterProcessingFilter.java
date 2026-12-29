@@ -98,6 +98,13 @@ public class APIKeyRequestParameterProcessingFilter implements Filter {
         HttpServletRequest request = (HttpServletRequest) req;
         HttpServletResponse response = (HttpServletResponse) resp;
 
+        // An API key is a credential for the REST API only. On any other path the request
+        // goes on untouched, whatever it carries, exactly as the legacy REST filter leaves it.
+        if (!RESTRequestParameterProcessingFilter.requiresAuthenticationRequestMatcher.matches(request)) {
+            chain.doFilter(req, resp);
+            return;
+        }
+
         String rawKey = extractApiKey(request);
         if (rawKey == null) {
             // No apiKey presented — defer to the legacy REST filter (u/p/t/s) and HTTP Basic
