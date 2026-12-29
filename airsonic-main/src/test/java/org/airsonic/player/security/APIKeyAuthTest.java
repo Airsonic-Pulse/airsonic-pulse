@@ -18,6 +18,8 @@
  */
 package org.airsonic.player.security;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.airsonic.player.config.AirsonicHomeConfig;
 import org.airsonic.player.domain.ApiKey;
 import org.airsonic.player.repository.ApiKeyRepository;
@@ -225,11 +227,11 @@ public class APIKeyAuthTest {
     }
 
     // ---------------------------------------------------------------------------------------
-    // invalid keys → 40 (same as legacy wrong-creds)
+    // invalid keys → 44 (a rejected API key has its own code)
     // ---------------------------------------------------------------------------------------
 
     @Test
-    public void unknownApiKey_returns40() throws Exception {
+    public void unknownApiKey_returns44() throws Exception {
         mvc.perform(get("/rest/getArtists")
                 .param("v", API_VERSION)
                 .param("c", "test")
@@ -237,11 +239,11 @@ public class APIKeyAuthTest {
                 .param("apiKey", "ap_definitely_not_real")
                 .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.subsonic-response.error.code").value(40));
+                .andExpect(jsonPath("$.subsonic-response.error.code").value(44));
     }
 
     @Test
-    public void keyWithoutApPrefix_returns40() throws Exception {
+    public void keyWithoutApPrefix_returns44() throws Exception {
         mvc.perform(get("/rest/getArtists")
                 .param("v", API_VERSION)
                 .param("c", "test")
@@ -249,11 +251,11 @@ public class APIKeyAuthTest {
                 .param("apiKey", "wrong-prefix-key")
                 .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.subsonic-response.error.code").value(40));
+                .andExpect(jsonPath("$.subsonic-response.error.code").value(44));
     }
 
     @Test
-    public void disabledKey_returns40() throws Exception {
+    public void disabledKey_returns44() throws Exception {
         apiKeyService.setEnabled(aliveKeyId, false);
 
         mvc.perform(get("/rest/getArtists")
@@ -263,12 +265,12 @@ public class APIKeyAuthTest {
                 .param("apiKey", aliveKey)
                 .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.subsonic-response.error.code").value(40));
+                .andExpect(jsonPath("$.subsonic-response.error.code").value(44));
     }
 
     @Test
-    public void expiredKey_returns40() throws Exception {
-        // Issue a key already expired; resolve filters it out → BadCredentials → 40.
+    public void expiredKey_returns44() throws Exception {
+        // Issue a key already expired; resolve filters it out → BadCredentials → 44.
         ApiKeyService.GeneratedApiKey expired = apiKeyService.generate(USERNAME, "expired",
                 Instant.now().minus(Duration.ofMinutes(1)));
         this.createdKeyIds.add(expired.persisted().getId());
@@ -280,7 +282,73 @@ public class APIKeyAuthTest {
                 .param("apiKey", expired.rawKey())
                 .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.subsonic-response.error.code").value(40));
+                .andExpect(jsonPath("$.subsonic-response.error.code").value(44));
+    }
+
+    /** Sends getArtists with the given key and returns the body; f is left out for XML. */
+    private String bodyFor(String key, String format) throws Exception {
+        var request = get("/rest/getArtists")
+                .param("v", API_VERSION)
+                .param("c", "test")
+                .param("apiKey", key);
+        if (format != null) {
+            request = request.param("f", format);
+        }
+        return mvc.perform(request).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    }
+
+    /** The bodies for an unknown, a disabled and an expired key, in that order. */
+    private List<String> bodiesOfTheThreeFailures(String format) throws Exception {
+        // the key from setUp becomes the disabled one: the generation limit allows one more
+        apiKeyService.setEnabled(aliveKeyId, false);
+        ApiKeyService.GeneratedApiKey expired = apiKeyService.generate(USERNAME, "expired",
+                Instant.now().minus(Duration.ofMinutes(1)));
+        this.createdKeyIds.add(expired.persisted().getId());
+
+        return List.of(
+                bodyFor("ap_definitely_not_real", format),
+                bodyFor(aliveKey, format),
+                bodyFor(expired.rawKey(), format));
+    }
+
+    // OpenSubsonic gives a rejected API key its own code, 44; the answer does not say why
+    // the key was rejected (#462)
+    @Test
+    public void unknownDisabledAndExpiredKey_answer44WithTheSameBody_json() throws Exception {
+        List<String> bodies = bodiesOfTheThreeFailures("json");
+
+        for (String body : bodies) {
+            JsonNode response = new ObjectMapper().readTree(body).get("subsonic-response");
+            assertEquals("failed", response.get("status").asText(), body);
+            assertEquals(44, response.get("error").get("code").asInt(), body);
+            assertEquals("Invalid API key", response.get("error").get("message").asText(), body);
+        }
+        assertEquals(bodies.get(0), bodies.get(1), "a disabled key is answered differently from an unknown one");
+        assertEquals(bodies.get(0), bodies.get(2), "an expired key is answered differently from an unknown one");
+    }
+
+    @Test
+    public void unknownDisabledAndExpiredKey_answer44WithTheSameBody_xml() throws Exception {
+        List<String> bodies = bodiesOfTheThreeFailures(null);
+
+        for (String body : bodies) {
+            assertTrue(body.startsWith("<?xml"), body);
+            assertTrue(body.contains("status=\"failed\""), body);
+            assertTrue(body.contains("<error code=\"44\" message=\"Invalid API key\"/>"), body);
+        }
+        assertEquals(bodies.get(0), bodies.get(1), "a disabled key is answered differently from an unknown one");
+        assertEquals(bodies.get(0), bodies.get(2), "an expired key is answered differently from an unknown one");
+    }
+
+    @Test
+    public void noCredentialsAtAll_stillReturns10() throws Exception {
+        mvc.perform(get("/rest/getArtists")
+                .param("v", API_VERSION)
+                .param("c", "test")
+                .param("f", "json"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.subsonic-response.status").value("failed"))
+                .andExpect(jsonPath("$.subsonic-response.error.code").value(10));
     }
 
     // ---------------------------------------------------------------------------------------
