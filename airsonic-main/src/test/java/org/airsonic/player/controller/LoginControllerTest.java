@@ -93,7 +93,7 @@ class LoginControllerTest {
 
     @Test
     void showVersionDefaultsToWhateverSettingsServiceReports() {
-        // SettingsService.isShowVersionOnLogin() applies the default (true when unset); the
+        // SettingsService.isShowVersionOnLogin() applies the default (false when unset); the
         // controller must pass it through untouched rather than defaulting on its own.
         when(settingsService.isShowVersionOnLogin()).thenReturn(true);
         when(versionService.getDisplayVersion()).thenReturn("13.3.0");

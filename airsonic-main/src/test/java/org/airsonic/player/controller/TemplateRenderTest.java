@@ -143,20 +143,54 @@ class TemplateRenderTest {
         assertNoStackTrace(page);
     }
 
+    // a request the server refuses is not a fault of the server: no "internal error", no
+    // invitation to report it
+    @Test
+    void errorPage_requestError_saysTheRequestCouldNotBeProcessed() throws Exception {
+        String page = renderErrorPage(400);
+
+        assertFalse(page.contains("encountered an internal error"), "a 400 is presented as an internal error");
+        assertFalse(page.contains("GitHub Issue"), "a 400 invites a report");
+        assertTrue(page.contains("could not process this request"), "the sentence for a request error is missing");
+    }
+
+    @Test
+    void errorPage_serverError_saysInternalErrorAndInvitesAReport() throws Exception {
+        String page = renderErrorPage(500);
+
+        assertTrue(page.contains("encountered an internal error"), "the internal error sentence is missing");
+        assertTrue(page.contains("GitHub Issue"), "the link to the issue tracker is missing");
+        assertFalse(page.contains("could not process this request"), "a 500 is presented as a request error");
+    }
+
+    // every page takes its tab title from the shared head fragment
+    @Test
+    void pageTitleIsTheProductName() throws Exception {
+        MvcResult result = this.mockMvc.perform(get("/login")).andReturn();
+        String page = result.getResponse().getContentAsString();
+
+        assertEquals(200, result.getResponse().getStatus());
+        assertTrue(page.contains("<title>Airsonic-Pulse</title>"), "the tab title is not Airsonic-Pulse");
+        assertTrue(page.contains("content=\"Airsonic-Pulse: "), "the page description does not start with Airsonic-Pulse");
+    }
+
     /** What the container hands to /error after a failed request, asked for by a browser. */
     private String renderErrorPage() throws Exception {
+        return renderErrorPage(404);
+    }
+
+    private String renderErrorPage(int status) throws Exception {
         MvcResult result = this.mockMvc
                 .perform(get("/error").accept(MediaType.TEXT_HTML)
-                        .requestAttr(RequestDispatcher.ERROR_STATUS_CODE, 404)
+                        .requestAttr(RequestDispatcher.ERROR_STATUS_CODE, status)
                         .requestAttr(RequestDispatcher.ERROR_EXCEPTION, new IllegalStateException(TRACE_MARKER)))
                 .andReturn();
 
         assertNotNull(result.getModelAndView());
         assertEquals("error", result.getModelAndView().getViewName());
-        assertTrue(result.getResponse().getStatus() < 500, "status " + result.getResponse().getStatus());
+        assertEquals(status, result.getResponse().getStatus());
         String page = result.getResponse().getContentAsString();
         assertTrue(page.contains("</html>"), "the error page was not rendered to the end");
-        assertTrue(page.contains("GitHub Issue"), "the link to the issue tracker is missing");
         return page;
     }
 

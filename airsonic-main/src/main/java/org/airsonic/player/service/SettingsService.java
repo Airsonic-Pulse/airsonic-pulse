@@ -187,12 +187,12 @@ public class SettingsService {
     private static final String DEFAULT_COVER_ART_SOURCE = CoverArtSource.FILETAG.name();
     private static final int DEFAULT_COVER_ART_CONCURRENCY = 4;
     private static final int DEFAULT_COVER_ART_QUALITY = 90;
-    private static final String DEFAULT_WELCOME_TITLE = "Welcome to Airsonic!";
+    private static final String DEFAULT_WELCOME_TITLE = "Welcome to Airsonic-Pulse!";
     private static final String DEFAULT_WELCOME_SUBTITLE = null;
     private static final String DEFAULT_WELCOME_MESSAGE = """
-            __Welcome to Airsonic!__
+            __Welcome to Airsonic-Pulse!__
             \\\\ \\\\
-            Airsonic is a free, web-based media streamer, providing ubiquitous access to your music.\s
+            Airsonic-Pulse is a free, web-based media streamer, providing ubiquitous access to your music.\s
             \\\\ \\\\
             Use it to share your music with friends, or to listen to your own music while at work. You can stream to multiple players simultaneously, for instance to one player in your kitchen and another in your living room.
             \\\\ \\\\
@@ -234,7 +234,7 @@ public class SettingsService {
     private static final long DEFAULT_SETTINGS_CHANGED = 0L;
     private static final boolean DEFAULT_ORGANIZE_BY_FOLDER_STRUCTURE = true;
     private static final boolean DEFAULT_SORT_ALBUMS_BY_YEAR = true;
-    private static final boolean DEFAULT_SHOW_VERSION_ON_LOGIN = true;
+    private static final boolean DEFAULT_SHOW_VERSION_ON_LOGIN = false;
     private static final boolean DEFAULT_DLNA_ENABLED = false;
     private static final String DEFAULT_DLNA_SERVER_NAME = "Airsonic";
     private static final String DEFAULT_DLNA_SERVER_ID = null;
@@ -516,7 +516,7 @@ public class SettingsService {
             }
         } catch (IOException x) {
             LOG.error("Failed to resolve list of themes.", x);
-            list.add(new Theme("default", "Airsonic default"));
+            list.add(new Theme("default", "Airsonic-Pulse default"));
         }
         return list.toArray(new Theme[0]);
     }
@@ -1262,8 +1262,8 @@ public class SettingsService {
 
     /**
      * Whether the login screen displays the running version and build timestamp. Defaults to
-     * on for support and troubleshooting value; operators who prefer not to advertise the
-     * version pre-authentication can turn it off in general settings.
+     * off: the login page is open to everyone, and the version of the server is not shown to
+     * visitors who have not logged in unless an administrator turns it on in general settings.
      */
     public boolean isShowVersionOnLogin() {
         return getBoolean(KEY_SHOW_VERSION_ON_LOGIN, DEFAULT_SHOW_VERSION_ON_LOGIN);

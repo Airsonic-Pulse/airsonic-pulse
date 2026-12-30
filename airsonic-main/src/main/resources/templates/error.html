@@ -12,7 +12,12 @@
         <span style="vertical-align: middle">Error</span>
     </h1>
 
-    <p th:with="issueTrackerUrl=${@versionService.getIssueTrackerUrl()}">
+    <p th:if="${status != null and status >= 400 and status < 500}">
+        Airsonic-Pulse could not process this request.
+    </p>
+
+    <p th:unless="${status != null and status >= 400 and status < 500}"
+       th:with="issueTrackerUrl=${@versionService.getIssueTrackerUrl()}">
         Airsonic-Pulse encountered an internal error. You can report this error in the
         <a th:href="${issueTrackerUrl}" target="_blank" rel="noopener noreferrer">GitHub Issue</a>.
         Please describe what you were doing when it happened. The administrator of this server

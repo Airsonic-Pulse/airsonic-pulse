@@ -19,6 +19,7 @@
  */
 package org.airsonic.player.service;
 
+import com.sun.net.httpserver.HttpServer;
 import org.airsonic.player.domain.Version;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,8 +30,15 @@ import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.io.support.PropertiesLoaderUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.io.ByteArrayOutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Properties;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.zip.GZIPOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -126,5 +134,68 @@ public class VersionServiceTest {
     @Test
     public void testFormatDisplayVersion_nullTimestamp() {
         assertEquals("13.0.0", VersionService.formatDisplayVersion("13.0.0", null));
+    }
+
+    /**
+     * The check for a newer release talks to GitHub through Apache HttpClient 5. This test
+     * sends that same request to a server inside the test, so the client library and the
+     * core library it is built on are really loaded and used together. The server compresses
+     * its answer, as GitHub does: reading a compressed answer is where the two libraries last
+     * failed to fit. A pair of versions that do not fit fails here, at build time, and not on
+     * the About page of a running server.
+     */
+    @Test
+    public void latestVersionCheck_readsTheReleaseListThroughTheHttpClient() throws Exception {
+        String releases = """
+                [
+                  {"tag_name": "99.2.0-rc.1", "target_commitish": "main", "draft": false, "prerelease": true,
+                   "html_url": "http://localhost/rc", "created_at": "2026-02-01T10:00:00Z",
+                   "published_at": "2026-02-01T11:00:00Z", "assets": []},
+                  {"tag_name": "99.1.0", "target_commitish": "main", "draft": false, "prerelease": false,
+                   "html_url": "http://localhost/final", "created_at": "2026-01-01T10:00:00Z",
+                   "published_at": "2026-01-01T11:00:00Z", "assets": []}
+                ]""";
+        List<String> requests = new CopyOnWriteArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/releases", exchange -> {
+            String query = exchange.getRequestURI().getQuery();
+            String acceptEncoding = String.valueOf(exchange.getRequestHeaders().getFirst("Accept-Encoding"));
+            requests.add(query + " | " + exchange.getRequestHeaders().getFirst("User-Agent") + " | " + acceptEncoding);
+            byte[] body = (query != null && query.endsWith("&page=1") ? releases : "[]").getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            // GitHub compresses its answers when the client offers it, and the client does
+            if (acceptEncoding.contains("gzip")) {
+                ByteArrayOutputStream compressed = new ByteArrayOutputStream();
+                try (GZIPOutputStream gzip = new GZIPOutputStream(compressed)) {
+                    gzip.write(body);
+                }
+                body = compressed.toByteArray();
+                exchange.getResponseHeaders().set("Content-Encoding", "gzip");
+            }
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        try {
+            VersionService versionService = new VersionService();
+            ReflectionTestUtils.setField(versionService, "versionUrl",
+                    "http://127.0.0.1:" + server.getAddress().getPort() + "/releases");
+
+            Version latestFinal = versionService.getLatestFinalVersion();
+            Version latestBeta = versionService.getLatestBetaVersion();
+
+            assertEquals(2, requests.size(), "requests received by the stub: " + requests);
+            assertTrue(requests.get(0).startsWith("per_page=100&page=1 "), requests.get(0));
+            assertTrue(requests.get(0).contains("Airsonic/"), "the user agent of the version check is missing: " + requests.get(0));
+            assertTrue(requests.get(0).contains("gzip"), "the client did not offer compression, so that path was not used: " + requests.get(0));
+            assertNotNull(latestFinal, "no final release was read from the stub");
+            assertEquals(99, latestFinal.getMajor());
+            assertEquals(1, latestFinal.getMinor());
+            assertNotNull(latestBeta, "no release at all was read from the stub");
+            assertEquals(2, latestBeta.getMinor());
+        } finally {
+            server.stop(0);
+        }
     }
 }

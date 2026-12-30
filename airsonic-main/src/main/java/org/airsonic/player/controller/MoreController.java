@@ -29,6 +29,7 @@ import org.airsonic.player.service.SecurityService;
 import org.airsonic.player.service.SettingsService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.expression.EvaluationException;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -79,7 +80,17 @@ public class MoreController {
             }
             return context;
         };
-        String uploadDirectory = settingsService.resolveContextualString(settingsService.getUploadsFolder(), contextSupplier);
+        String uploadDirectory;
+        try {
+            uploadDirectory = settingsService.resolveContextualString(settingsService.getUploadsFolder(), contextSupplier);
+        } catch (EvaluationException e) {
+            if (!musicFolders.isEmpty()) {
+                throw e;
+            }
+            // The upload folder setting refers to the user's music folders and this user has
+            // none: the page offers no default target, the user can still type one.
+            uploadDirectory = "";
+        }
 
         Player player = playerService.getPlayer(request, response, user.getUsername());
         ModelAndView result = new ModelAndView();

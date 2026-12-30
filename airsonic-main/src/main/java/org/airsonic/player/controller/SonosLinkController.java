@@ -26,6 +26,8 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.ServletRequestBindingException;
+import org.springframework.web.bind.ServletRequestUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -53,8 +55,9 @@ public class SonosLinkController {
     private AuthenticationManager authManager;
 
     @GetMapping
-    public ModelAndView doGet(HttpServletRequest request) {
-        String linkCode = request.getParameter("linkCode");
+    public ModelAndView doGet(HttpServletRequest request) throws ServletRequestBindingException {
+        // a request without a link code is answered with 400
+        String linkCode = ServletRequestUtils.getRequiredStringParameter(request, "linkCode");
 
         String view = sonosService.getInitiatedLinkCodeData(linkCode) != null ? "sonosLinkLogin" : "sonosLinkFailure";
 
@@ -62,8 +65,8 @@ public class SonosLinkController {
     }
 
     @PostMapping
-    public ModelAndView doPost(HttpServletRequest request) {
-        String linkCode = request.getParameter("linkCode");
+    public ModelAndView doPost(HttpServletRequest request) throws ServletRequestBindingException {
+        String linkCode = ServletRequestUtils.getRequiredStringParameter(request, "linkCode");
         String username = request.getParameter("j_username");
         String password = request.getParameter("j_password");
 

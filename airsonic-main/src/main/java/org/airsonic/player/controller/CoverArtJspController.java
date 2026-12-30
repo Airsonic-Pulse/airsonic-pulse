@@ -1,6 +1,8 @@
 package org.airsonic.player.controller;
 
 import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.ServletRequestBindingException;
+import org.springframework.web.bind.ServletRequestUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.servlet.ModelAndView;
@@ -15,11 +17,13 @@ import java.util.Map;
 @RequestMapping({"/coverArtJsp", "/coverArtJsp.view"})
 public class CoverArtJspController {
     @GetMapping
-    public ModelAndView get(HttpServletRequest request, HttpServletResponse response) {
+    public ModelAndView get(HttpServletRequest request, HttpServletResponse response) throws ServletRequestBindingException {
+        // a missing or unparsable size is the caller's mistake and is answered with 400
+        int coverArtSize = ServletRequestUtils.getRequiredIntParameter(request, "coverArtSize");
         Map<String, Object> model = new HashMap<>();
         model.put("hideOverflow", "true".equalsIgnoreCase(request.getParameter("hideOverflow")));
         model.put("showLink", "true".equalsIgnoreCase(request.getParameter("showLink")));
-        model.put("coverArtSize", Integer.parseInt(request.getParameter("coverArtSize")));
+        model.put("coverArtSize", coverArtSize);
         model.put("albumId", request.getParameter("albumId"));
         model.put("playlistId", request.getParameter("playlistId"));
         model.put("podcastChannelId", request.getParameter("podcastChannelId"));
