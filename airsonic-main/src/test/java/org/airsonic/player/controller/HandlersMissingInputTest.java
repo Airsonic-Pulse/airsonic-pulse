@@ -25,9 +25,11 @@ import org.airsonic.player.domain.MediaFile;
 import org.airsonic.player.domain.MusicFolder;
 import org.airsonic.player.service.MediaFileService;
 import org.airsonic.player.service.MediaFolderService;
+import org.airsonic.player.util.FixtureTableGuardExtension;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -62,6 +64,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
     "spring.messages.basename=org.airsonic.player.i18n.ResourceBundle",
     "spring.thymeleaf.servlet.produce-partial-output-while-processing=false"})
 @AutoConfigureMockMvc
+@ExtendWith(FixtureTableGuardExtension.class)
 class HandlersMissingInputTest {
 
     private static final String ADMIN = "admin";
@@ -91,7 +94,14 @@ class HandlersMissingInputTest {
 
     @AfterEach
     void removeFolders() {
+        if (this.createdFolderIds.isEmpty()) {
+            return;
+        }
+        // A folder that holds media rows is only marked as deleted, and its rows as not
+        // present; expunge then removes both for good. Without it they stay in the database,
+        // which every class shares when the suite runs against an external database.
         this.createdFolderIds.forEach(this.mediaFolderService::deleteMusicFolder);
+        this.mediaFolderService.expunge();
         this.createdFolderIds.clear();
     }
 
