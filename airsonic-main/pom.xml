@@ -770,6 +770,9 @@
                     <proc>none</proc>
                     <complianceLevel>${java.version}</complianceLevel>
                     <showWeaveInfo>true</showWeaveInfo>
+                    <!-- javac rewrites target/classes on every build; without this the plugin sees
+                         unchanged sources, skips, and leaves the classes unwoven -->
+                    <forceAjcCompile>true</forceAjcCompile>
                      <aspectLibraries>
                          <aspectLibrary>
                              <groupId>org.springframework</groupId>
