@@ -3,6 +3,7 @@
 ## Contents
 
 - [Installation](./installation/README.md)
+  - [Requirements](./installation/requirements.md)
 - [First start](./installation/README.md#first-start)
 - [WebUI](./webui/README.md)
   - [Media](./webui/media.md)

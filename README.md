@@ -159,7 +159,7 @@ Release notes for every version are on the [Releases page](https://github.com/Ai
 
 ### Upgrade notes
 
-- 13.x requires Java 21.
+- 13.x requires Java 21. See [requirements](docs/installation/requirements.md) for Java and servlet container support.
 - Upgrading to 13.x cannot be undone: a downgrade from 13.x to 12.x, or to any earlier Airsonic or Airsonic-Advanced version, is not possible.
 - Legacy (insecure) authentication is deprecated and will be removed in a later release. Move clients to API keys or token authentication before then.
 - Always take a backup before upgrading.
