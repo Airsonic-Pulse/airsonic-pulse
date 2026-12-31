@@ -28,6 +28,7 @@ ENV AIRSONIC_PORT=4040 AIRSONIC_DIR=/var CONTEXT_PATH=/ UPNP_PORT=4041 PUID=0 PG
 WORKDIR $AIRSONIC_DIR
 
 RUN apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y \
                        ffmpeg \
                        x264 \
