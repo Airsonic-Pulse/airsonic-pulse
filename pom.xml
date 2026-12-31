@@ -501,7 +501,7 @@
             </activation>
             <properties>
                 <java.version>21</java.version>
-                <docker.java.version>21.0.7_6</docker.java.version>
+                <docker.java.version>21.0.13.1_2</docker.java.version>
             </properties>
         </profile>
     </profiles>
