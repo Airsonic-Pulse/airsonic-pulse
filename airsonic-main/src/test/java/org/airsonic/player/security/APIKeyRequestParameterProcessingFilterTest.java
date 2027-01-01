@@ -94,6 +94,7 @@ class APIKeyRequestParameterProcessingFilterTest {
     @Test
     void doFilter_noApiKey_passesThroughUntouched() throws Exception {
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/rest/ping");
+        req.setServletPath("/rest/ping");
         MockHttpServletResponse res = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
 
@@ -108,6 +109,7 @@ class APIKeyRequestParameterProcessingFilterTest {
     void doFilter_apiKeyQueryParam_authenticatesAndChains() throws Exception {
         ApiKey apiKey = newKey();
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/rest/ping");
+        req.setServletPath("/rest/ping");
         req.setParameter("apiKey", "ap_alpha");
         MockHttpServletResponse res = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
@@ -125,6 +127,7 @@ class APIKeyRequestParameterProcessingFilterTest {
     void doFilter_authorizationBearer_isPreferredOverQueryParam() throws Exception {
         ApiKey apiKey = newKey();
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/rest/ping");
+        req.setServletPath("/rest/ping");
         req.addHeader("Authorization", "Bearer ap_header_wins");
         req.setParameter("apiKey", "ap_query_loses");
         MockHttpServletResponse res = new MockHttpServletResponse();
@@ -142,6 +145,7 @@ class APIKeyRequestParameterProcessingFilterTest {
     void doFilter_bearerSchemeIsCaseInsensitive() throws Exception {
         ApiKey apiKey = newKey();
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/rest/ping");
+        req.setServletPath("/rest/ping");
         // RFC 7235: auth scheme is case-insensitive.
         req.addHeader("Authorization", "bearer ap_lowercase");
         MockHttpServletResponse res = new MockHttpServletResponse();
@@ -159,6 +163,7 @@ class APIKeyRequestParameterProcessingFilterTest {
         // HTTP Basic must keep flowing to the existing BasicAuthenticationFilter — the apiKey
         // filter consumes only Bearer.
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/rest/ping");
+        req.setServletPath("/rest/ping");
         req.addHeader("Authorization", "Basic dXNlcjpwYXNz");
         MockHttpServletResponse res = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
@@ -172,6 +177,7 @@ class APIKeyRequestParameterProcessingFilterTest {
     @Test
     void doFilter_conflictWithUsernameParam_returns43AndDoesNotAuthenticate() throws Exception {
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/rest/ping");
+        req.setServletPath("/rest/ping");
         req.setParameter("apiKey", "ap_alpha");
         req.setParameter("u", "victim");
         MockHttpServletResponse res = new MockHttpServletResponse();
@@ -191,6 +197,7 @@ class APIKeyRequestParameterProcessingFilterTest {
         // The actual downgrade-attack shape — apiKey=guess + p=stolen would historically have
         // fallen through to legacy on an apiKey miss. This test locks the fail-fast.
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/rest/ping");
+        req.setServletPath("/rest/ping");
         req.addHeader("Authorization", "Bearer ap_guess");
         req.setParameter("p", "stolen_password");
         MockHttpServletResponse res = new MockHttpServletResponse();
@@ -206,6 +213,7 @@ class APIKeyRequestParameterProcessingFilterTest {
     @Test
     void doFilter_conflictWithSaltAndToken_returns43() throws Exception {
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/rest/ping");
+        req.setServletPath("/rest/ping");
         req.setParameter("apiKey", "ap_alpha");
         req.setParameter("s", "salt");
         req.setParameter("t", "token");
@@ -224,6 +232,7 @@ class APIKeyRequestParameterProcessingFilterTest {
         // Same auth method (apiKey), two transports — header wins, no 43.
         ApiKey apiKey = newKey();
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/rest/ping");
+        req.setServletPath("/rest/ping");
         req.addHeader("Authorization", "Bearer ap_header");
         req.setParameter("apiKey", "ap_query");
         MockHttpServletResponse res = new MockHttpServletResponse();
@@ -240,6 +249,7 @@ class APIKeyRequestParameterProcessingFilterTest {
     @Test
     void doFilter_invalidKey_returns44() throws Exception {
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/rest/ping");
+        req.setServletPath("/rest/ping");
         req.setParameter("apiKey", "ap_invalid");
         MockHttpServletResponse res = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
@@ -258,6 +268,7 @@ class APIKeyRequestParameterProcessingFilterTest {
     @Test
     void doFilter_blankBearerToken_isTreatedAsNoApiKey() throws Exception {
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/rest/ping");
+        req.setServletPath("/rest/ping");
         req.addHeader("Authorization", "Bearer    ");
         MockHttpServletResponse res = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
@@ -272,6 +283,7 @@ class APIKeyRequestParameterProcessingFilterTest {
     void doFilter_markUsedFailureDoesNotBreakRequest() throws Exception {
         ApiKey apiKey = newKey();
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/rest/ping");
+        req.setServletPath("/rest/ping");
         req.setParameter("apiKey", "ap_alpha");
         MockHttpServletResponse res = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
@@ -290,6 +302,7 @@ class APIKeyRequestParameterProcessingFilterTest {
     @Test
     void doFilter_emptyApiKeyQueryParam_passesThroughToLegacy() throws Exception {
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/rest/ping");
+        req.setServletPath("/rest/ping");
         req.setParameter("apiKey", "");
         MockHttpServletResponse res = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
@@ -307,6 +320,7 @@ class APIKeyRequestParameterProcessingFilterTest {
         apiKey.setId(7);
         apiKey.setLastUsed(Instant.now().minus(10, ChronoUnit.MINUTES));
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/rest/ping");
+        req.setServletPath("/rest/ping");
         req.setParameter("apiKey", "ap_x");
         MockHttpServletResponse res = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();

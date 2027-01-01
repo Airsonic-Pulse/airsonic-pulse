@@ -65,7 +65,8 @@ import java.io.IOException;
 public class RESTRequestParameterProcessingFilter extends AbstractAuthenticationProcessingFilter {
     private static final Logger LOG = LoggerFactory.getLogger(RESTRequestParameterProcessingFilter.class);
 
-    private static final RequestMatcher requiresAuthenticationRequestMatcher = new AndRequestMatcher(
+    // also used by the API key filter: both act on the REST API only
+    static final RequestMatcher requiresAuthenticationRequestMatcher = new AndRequestMatcher(
         new RegexRequestMatcher("/rest/.+", null),
         new NegatedRequestMatcher(new AntPathRequestMatcher("/rest/getOpenSubsonicExtensions*"))
     );
