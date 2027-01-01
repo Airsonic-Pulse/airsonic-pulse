@@ -3,8 +3,6 @@ package org.airsonic.player.security;
 import com.auth0.jwt.exceptions.TokenExpiredException;
 import com.auth0.jwt.interfaces.Claim;
 import com.auth0.jwt.interfaces.DecodedJWT;
-import com.google.common.collect.MapDifference;
-import com.google.common.collect.Maps;
 import org.airsonic.player.service.JWTSecurityService;
 import org.airsonic.player.util.Util;
 import org.apache.commons.lang3.StringUtils;
@@ -18,14 +16,18 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.util.UriComponents;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 public class JWTAuthenticationProvider implements AuthenticationProvider {
 
@@ -59,7 +61,7 @@ public class JWTAuthenticationProvider implements AuthenticationProvider {
 
         Claim path = token.getClaim(JWTSecurityService.CLAIM_PATH);
 
-        if (!roughlyEqual(path.asString(), authentication.getRequestedPath())) {
+        if (!matchesIssuedLink(path.asString(), authentication.getRequestedPath())) {
             // the requested path carries the token itself: never repeat it
             throw new InsufficientAuthenticationException("Credentials not valid for path "
                     + withoutToken(authentication.getRequestedPath()) + ". They are valid for " + path.asString());
@@ -91,7 +93,28 @@ public class JWTAuthenticationProvider implements AuthenticationProvider {
         }
     }
 
-    private static boolean roughlyEqual(String expectedRaw, String requestedPathRaw) {
+    /**
+     * Parameters a request may carry although the link was issued without them. They change
+     * how the item of the link is served (format, bit rate, position, size), never which item.
+     * Anything else that only the request carries is refused: in particular id, path, playlist,
+     * player and captionId, which select what is served.
+     */
+    private static final Set<String> REQUEST_ONLY_PARAMETERS = Set.of(
+            JWTSecurityService.JWT_PARAM_NAME, "format", "suffix", "maxBitRate", "timeOffset", "duration", "offset",
+            "audioTrack", "c", "size");
+
+    /** The one path where a parameter of the link may arrive changed: Sonos rewrites the size of artwork. */
+    private static final Set<String> COVER_ART_PATHS = Set.of("ext/coverArt", "ext/coverArt.view");
+
+    private static final String SIZE_PARAMETER = "size";
+
+    /**
+     * Whether a request fits the link it presents. The path must be the same. Every parameter
+     * the link was issued with must be in the request with the same values, compared decoded
+     * and as a whole list when a parameter repeats. Parameters only the request carries must
+     * be among {@link #REQUEST_ONLY_PARAMETERS}.
+     */
+    private static boolean matchesIssuedLink(String expectedRaw, String requestedPathRaw) {
         if (LOG.isDebugEnabled()) {
             LOG.debug("Comparing expected [{}] vs requested [{}]", expectedRaw, withoutToken(requestedPathRaw));
         }
@@ -109,36 +132,56 @@ public class JWTAuthenticationProvider implements AuthenticationProvider {
                 return false;
             }
 
-            Map<String, List<String>> left = new HashMap<>(expected.getQueryParams());
-            Map<String, List<String>> right = new HashMap<>(requested.getQueryParams());
-
-            /*
-                If the equality test uses the size parameter on the request, it is possible that the equality test will fail because Sonos
-                changes the size parameter according to the client.
-
-                All parameters should be removed, but this would require too much retrofit work throughout the code.
-             */
-            left.remove("size");
-            right.remove("size");
-
-            MapDifference<String, List<String>> difference = Maps.difference(left, right);
-
-            if (difference.entriesDiffering().isEmpty() || difference.entriesOnlyOnLeft().isEmpty()
-                    || (difference.entriesOnlyOnRight().size() == 1 && difference.entriesOnlyOnRight().get(JWTSecurityService.JWT_PARAM_NAME) != null)) {
-                return true;
+            Map<String, List<String>> issued = decoded(expected.getQueryParams());
+            Map<String, List<String>> asked = decoded(requested.getQueryParams());
+            if (issued == null || asked == null) {
+                LOG.debug("False: a parameter name or value cannot be decoded");
+                return false;
             }
+            boolean sizeIsFree = COVER_ART_PATHS.contains(expected.getPath());
 
-            if (LOG.isDebugEnabled()) {
-                LOG.debug("False: expected query params [{}] do not match requested query params [{}]",
-                        expected.getQueryParams(),
-                        UriComponentsBuilder.fromUriString(withoutToken(requestedPathRaw)).build().getQueryParams());
+            for (Map.Entry<String, List<String>> parameter : issued.entrySet()) {
+                if (sizeIsFree && SIZE_PARAMETER.equals(parameter.getKey())) {
+                    continue;
+                }
+                if (!parameter.getValue().equals(asked.get(parameter.getKey()))) {
+                    LOG.debug("False: parameter [{}] of the link is missing from the request or has another value", parameter.getKey());
+                    return false;
+                }
             }
-            return false;
+            for (String name : asked.keySet()) {
+                if (!issued.containsKey(name) && !REQUEST_ONLY_PARAMETERS.contains(name)) {
+                    LOG.debug("False: the request adds parameter [{}], which the link was not issued with", name);
+                    return false;
+                }
+            }
+            return true;
 
         } catch (Exception e) {
             LOG.warn("Exception encountered while comparing paths", e);
             return false;
         }
+    }
+
+    /**
+     * Names and values as a handler would see them, so that a client may encode a value
+     * differently. Returns null when a name or value is not validly encoded: such a request
+     * cannot fit any link.
+     */
+    private static Map<String, List<String>> decoded(MultiValueMap<String, String> raw) {
+        Map<String, List<String>> result = new HashMap<>();
+        try {
+            for (Map.Entry<String, List<String>> entry : raw.entrySet()) {
+                List<String> values = new ArrayList<>();
+                for (String value : entry.getValue()) {
+                    values.add(value == null ? null : URLDecoder.decode(value, StandardCharsets.UTF_8));
+                }
+                result.computeIfAbsent(URLDecoder.decode(entry.getKey(), StandardCharsets.UTF_8), k -> new ArrayList<>()).addAll(values);
+            }
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        return result;
     }
 
     public void addAdditionalCheck(String path, VerificationCheck check) {
